@@ -31,6 +31,16 @@ bool ClientProxy1_9::fileDragReverseAvailable() const
   return m_sentCaps && reverseDragAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps);
 }
 
+uint32_t ClientProxy1_9::fileDragPeerCapabilities() const
+{
+  return m_peerCaps;
+}
+
+int ClientProxy1_9::fileDragProtocolMinor() const
+{
+  return 9;
+}
+
 void ClientProxy1_9::fileDragSend(const Message &message)
 {
   bool allowed = false;
@@ -98,6 +108,7 @@ bool ClientProxy1_9::parseMessage(const uint8_t *code)
         (m_peerCaps & kCapDestination) != 0 ? "can receive" : "cannot receive",
         fileDragReverseAvailable() ? "can" : "cannot", m_peerCaps
     );
+    m_server->fileTransferPeerCapsChanged();
     return true;
   }
 

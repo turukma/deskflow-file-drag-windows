@@ -49,6 +49,11 @@ void ServerProxy1_9::fileDragSend(const Message &message)
   writeMessage(getStream(), message);
 }
 
+uint32_t ServerProxy1_9::fileDragPeerCapabilities() const
+{
+  return m_peerCaps;
+}
+
 ServerProxy::ConnectionResult ServerProxy1_9::parseHandshakeMessage(const uint8_t *code)
 {
   const bool completesHandshake = memcmp(code, kMsgDSetOptions, 4) == 0;
@@ -94,6 +99,7 @@ ServerProxy::ConnectionResult ServerProxy1_9::fileDragMessage(const uint8_t *cod
         "server file drag capabilities: 0x%x (file drags from this computer to the server: %s)", m_peerCaps,
         reverseDragAvailable(m_peerCaps, getClient()->fileDragCapabilities()) ? "yes" : "no"
     );
+    getClient()->fileTransferCapsChanged();
     return ConnectionResult::Okay;
 
   case Chunk:

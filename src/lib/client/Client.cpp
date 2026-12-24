@@ -499,6 +499,7 @@ bool Client::setupComputer(int16_t protocolMinor)
   assert(m_server == nullptr);
 
   m_ready = false;
+  m_serverProtocolMinor = protocolMinor;
 
   // only 1.6 and later have a proxy: the clipboard, mouse wheel and key message formats
   // differ below that, and nothing older (synergy 1.4 and earlier) still needs supporting.
@@ -529,6 +530,7 @@ bool Client::setupComputer(int16_t protocolMinor)
     });
     m_events->addHandler(EventTypes::FileDrag, getEventTarget(), [this](const auto &e) { handleFileDragEvent(e); });
   }
+  updateFileTransferPeers();
   return m_server != nullptr;
 }
 
@@ -584,6 +586,8 @@ void Client::cleanupComputer()
     m_events->removeHandler(EventTypes::FileDrag, getEventTarget());
     delete m_server;
     m_server = nullptr;
+    m_serverProtocolMinor = 0;
+    updateFileTransferPeers();
   }
 }
 
@@ -821,7 +825,38 @@ uint32_t Client::fileDragCapabilities() const
     // files can also be dragged from here to the server
     caps |= kCapSource | kCapReverse;
   }
+  // Background jobs use the same helper-independent capability handshake. They are
+  // only meaningful on a role with a file-transfer manager (positive bits in platform).
+  caps |= platform & (kCapJobs | kCapClipboardFiles);
   return caps;
+}
+
+void Client::fileTransferCapsChanged()
+{
+  updateFileTransferPeers();
+}
+
+void Client::updateFileTransferPeers()
+{
+  std::vector<deskflow::filedrag::FileTransferPeerInfo> peers;
+  if (m_server != nullptr) {
+    using namespace deskflow::filedrag;
+    const uint32_t local = fileDragCapabilities();
+    const uint32_t remote = m_server->fileDragPeerCapabilities();
+    FileTransferPeerInfo peer;
+    peer.name = m_serverAddress.getHostname();
+    if (peer.name.empty()) {
+      peer.name = "server";
+    }
+    peer.protocolMinor = m_serverProtocolMinor;
+    peer.remoteCaps = remote;
+    peer.canSendToPeer = reverseDragAvailable(remote, local);
+    peer.canReceiveFromPeer = (local & kCapDestination) != 0 && (remote & kCapSource) != 0;
+    peers.push_back(std::move(peer));
+  }
+  if (m_computer != nullptr && m_computer->getPlatformComputer() != nullptr) {
+    m_computer->getPlatformComputer()->fileTransferPeersChanged(peers);
+  }
 }
 
 void Client::fileDragWatch(uint32_t sides)

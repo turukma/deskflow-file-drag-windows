@@ -211,6 +211,8 @@ public:
 
   //! A file drag message from \p client, called by its proxy
   void onFileDragMessage(BaseClientProxy *client, const deskflow::filedrag::Message &message);
+  //! Recomputes the peer list shown by the transfer status UI (called on connect/caps/disconnect)
+  void fileTransferPeerCapsChanged();
 
   //@}
 

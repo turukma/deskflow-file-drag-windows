@@ -38,6 +38,8 @@ private Q_SLOTS:
   void fileDragCodesAreNew();
   void localTransportRoundTrip();
   void readRejectsBadWatchAndOffer();
+  void jobWireRejectsBadValues();
+  void jobCapabilitiesRequireBothEnds();
   void reverseNeedsBothPeersNew_data();
   void reverseNeedsBothPeersNew();
 

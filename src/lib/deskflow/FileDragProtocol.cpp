@@ -23,9 +23,9 @@ struct CodeEntry
   Message::Type type;
 };
 
-const std::array<CodeEntry, 13> &codes()
+const std::array<CodeEntry, 18> &codes()
 {
-  static const std::array<CodeEntry, 13> table = {{
+  static const std::array<CodeEntry, 18> table = {{
       {&kMsgDFileDragCaps, Message::Type::Caps},
       {&kMsgDFileDragIcon, Message::Type::Icon},
       {&kMsgDFileDragBegin, Message::Type::Begin},
@@ -39,6 +39,11 @@ const std::array<CodeEntry, 13> &codes()
       {&kMsgDFileDragWatch, Message::Type::Watch},
       {&kMsgDFileDragOffer, Message::Type::Offer},
       {&kMsgDFileDragHandOff, Message::Type::HandOff},
+      {&kMsgDFileDragJobOpen, Message::Type::JobOpen},
+      {&kMsgDFileDragJobAccept, Message::Type::JobAccept},
+      {&kMsgDFileDragJobState, Message::Type::JobState},
+      {&kMsgDFileDragJobCancel, Message::Type::JobCancel},
+      {&kMsgDFileDragJobPublish, Message::Type::JobPublish},
   }};
   return table;
 }
@@ -111,6 +116,27 @@ void writeMessage(deskflow::IStream *stream, const Message &m)
     break;
   case HandOff:
     ProtocolUtil::writef(stream, kMsgDFileDragHandOff, m.dragId);
+    break;
+  case JobOpen: {
+    const auto hi = static_cast<uint32_t>(m.size >> 32);
+    const auto lo = static_cast<uint32_t>(m.size & 0xffffffffu);
+    ProtocolUtil::writef(stream, kMsgDFileDragJobOpen, m.dragId, m.flags, m.index, hi, lo);
+    break;
+  }
+  case JobAccept:
+    ProtocolUtil::writef(stream, kMsgDFileDragJobAccept, m.dragId, m.flags, static_cast<uint32_t>(m.reason));
+    break;
+  case JobState: {
+    const auto hi = static_cast<uint32_t>(m.size >> 32);
+    const auto lo = static_cast<uint32_t>(m.size & 0xffffffffu);
+    ProtocolUtil::writef(stream, kMsgDFileDragJobState, m.dragId, m.flags, m.index, hi, lo);
+    break;
+  }
+  case JobCancel:
+    ProtocolUtil::writef(stream, kMsgDFileDragJobCancel, m.dragId, static_cast<uint32_t>(m.reason));
+    break;
+  case JobPublish:
+    ProtocolUtil::writef(stream, kMsgDFileDragJobPublish, m.dragId, m.flags);
     break;
   }
 }
@@ -229,6 +255,65 @@ bool readMessage(deskflow::IStream *stream, const uint8_t *code, Message &m, std
     m.flags = ready;
     return true;
   }
+
+  case JobOpen: {
+    uint32_t hi = 0;
+    uint32_t lo = 0;
+    if (!ProtocolUtil::readf(stream, args, &m.dragId, &m.flags, &m.index, &hi, &lo)) {
+      return fail(error, "truncated job open");
+    }
+    m.size = (static_cast<uint64_t>(hi) << 32) | lo;
+    if (m.dragId == 0 || !validJobMode(m.flags) || m.index == 0 || m.index > kMaxItems) {
+      return fail(error, "bad job open");
+    }
+    return true;
+  }
+
+  case JobAccept: {
+    uint32_t reason = 0;
+    if (!ProtocolUtil::readf(stream, args, &m.dragId, &m.flags, &reason)) {
+      return fail(error, "truncated job accept");
+    }
+    if (m.dragId == 0 || m.flags > 1) {
+      return fail(error, "bad job accept");
+    }
+    m.reason = cancelReasonFromInt(reason);
+    return true;
+  }
+
+  case JobState: {
+    uint32_t hi = 0;
+    uint32_t lo = 0;
+    if (!ProtocolUtil::readf(stream, args, &m.dragId, &m.flags, &m.index, &hi, &lo)) {
+      return fail(error, "truncated job state");
+    }
+    m.size = (static_cast<uint64_t>(hi) << 32) | lo;
+    if (m.dragId == 0 || !validJobState(m.flags) || m.index > kMaxItems) {
+      return fail(error, "bad job state");
+    }
+    return true;
+  }
+
+  case JobCancel: {
+    uint32_t reason = 0;
+    if (!ProtocolUtil::readf(stream, args, &m.dragId, &reason)) {
+      return fail(error, "truncated job cancel");
+    }
+    if (m.dragId == 0) {
+      return fail(error, "bad job cancel");
+    }
+    m.reason = cancelReasonFromInt(reason);
+    return true;
+  }
+
+  case JobPublish:
+    if (!ProtocolUtil::readf(stream, args, &m.dragId, &m.flags)) {
+      return fail(error, "truncated job publish");
+    }
+    if (m.dragId == 0 || m.flags > 1) {
+      return fail(error, "bad job publish");
+    }
+    return true;
   }
   return fail(error, "unknown file drag message");
 }

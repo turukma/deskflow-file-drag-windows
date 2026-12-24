@@ -288,6 +288,7 @@ void Server::adoptClient(BaseClientProxy *client)
   // send notification
   auto *info = new Server::ComputerConnectedInfo(getName(client));
   m_events->addEvent(Event(EventTypes::ServerConnected, m_primaryClient->getEventTarget(), info));
+  fileTransferPeerCapsChanged();
 }
 
 void Server::disconnect()
@@ -1990,6 +1991,7 @@ bool Server::removeClient(BaseClientProxy *client)
   // remove from list
   m_clients.erase(getName(client));
   m_clientSet.erase(i);
+  fileTransferPeerCapsChanged();
 
   return true;
 }
@@ -2122,11 +2124,36 @@ void Server::forceLeaveClient(const BaseClientProxy *client)
 
 using deskflow::filedrag::CancelReason;
 using deskflow::filedrag::FileDragEvent;
+using deskflow::filedrag::FileTransferPeerInfo;
 using deskflow::filedrag::Message;
 
 uint32_t Server::fileDragLocalCapabilities() const
 {
   return m_primaryClient != nullptr ? m_primaryClient->fileDragCapabilities() : deskflow::filedrag::kCapNone;
+}
+
+void Server::fileTransferPeerCapsChanged()
+{
+  if (m_computer == nullptr) {
+    return;
+  }
+  std::vector<FileTransferPeerInfo> peers;
+  peers.reserve(m_clients.size());
+  for (const auto &[name, client] : m_clients) {
+    if (client == nullptr || client == m_primaryClient) {
+      continue;
+    }
+    FileTransferPeerInfo peer;
+    peer.name = getName(client);
+    peer.protocolMinor = client->fileDragProtocolMinor();
+    peer.remoteCaps = client->fileDragPeerCapabilities();
+    peer.canSendToPeer = client->fileDragAvailable();
+    peer.canReceiveFromPeer = client->fileDragReverseAvailable();
+    peers.push_back(std::move(peer));
+  }
+  if (m_computer->getPlatformComputer() != nullptr) {
+    m_computer->getPlatformComputer()->fileTransferPeersChanged(peers);
+  }
 }
 
 bool Server::isOnlyLeftButtonDown() const

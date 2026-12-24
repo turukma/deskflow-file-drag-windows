@@ -1315,6 +1315,60 @@ extern const char *const kMsgDFileDragOffer;
  */
 extern const char *const kMsgDFileDragHandOff;
 
+/**
+ * @brief Background file transfer: offer a job (file drag protocol 1.9, kCapJobs)
+ *
+ * **Message Code**: `"DFJO"`
+ * **Format**: `"DFJO%4i%4i%4i%4i%4i"`
+ * **Parameters**:
+ * - `$1`: Job/stream id (high-bit random, not a drag id)
+ * - `$2`: Mode (1 = save to inbox, 2 = file clipboard)
+ * - `$3`: Item count announced from the sender's scan
+ * - `$4`: Total bytes, upper 32 bits
+ * - `$5`: Total bytes, lower 32 bits
+ *
+ * Only sent after both peers advertised kCapJobs. The receiver answers JobAccept;
+ * after an accepted reply the ordinary Begin/FileStart/Chunk/FileEnd/Ack data plane
+ * follows with the same id in its drag-id field. Existing drag messages are unchanged.
+ */
+extern const char *const kMsgDFileDragJobOpen;
+
+/**
+ * @brief Background file transfer: accept or refuse JobOpen
+ *
+ * **Message Code**: `"DFJA"`
+ * **Format**: `"DFJA%4i%4i%4i"`
+ * **Parameters**: job id, accepted (1/0), CancelReason
+ */
+extern const char *const kMsgDFileDragJobAccept;
+
+/**
+ * @brief Background file transfer: report job state
+ *
+ * **Message Code**: `"DFJS"`
+ * **Format**: `"DFJS%4i%4i%4i%4i%4i"`
+ * **Parameters**: job id, JobState, completed items, bytes done upper 32 bits, bytes done lower 32 bits
+ */
+extern const char *const kMsgDFileDragJobState;
+
+/**
+ * @brief Background file transfer: cancel a job
+ *
+ * **Message Code**: `"DFJC"`
+ * **Format**: `"DFJC%4i%4i"`
+ * **Parameters**: job id, CancelReason
+ */
+extern const char *const kMsgDFileDragJobCancel;
+
+/**
+ * @brief Background file transfer: allow clipboard publication
+ *
+ * **Message Code**: `"DFJP"`
+ * **Format**: `"DFJP%4i%4i"`
+ * **Parameters**: job id, 1 = publish, 0 = leave the receiver's clipboard alone
+ */
+extern const char *const kMsgDFileDragJobPublish;
+
 /** @} */ // end of protocol_files group
 
 /**

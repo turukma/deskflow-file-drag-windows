@@ -178,6 +178,12 @@ public:
     // not supported
   }
 
+  //! Updated snapshot of connected peers (protocol, caps and drag directions).
+  //! Used by the transfer status UI; Windows also feeds its transfer manager from it.
+  virtual void fileTransferPeersChanged(const std::vector<deskflow::filedrag::FileTransferPeerInfo> & /*peers*/)
+  {
+  }
+
   //@}
   //! @name accessors
   //@{

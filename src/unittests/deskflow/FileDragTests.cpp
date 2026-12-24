@@ -356,7 +356,7 @@ void FileDragTests::chunkWireFormat()
 void FileDragTests::messagesRoundTrip_data()
 {
   QTest::addColumn<int>("type");
-  for (int t = 1; t <= static_cast<int>(Message::Type::HandOff); ++t) {
+  for (int t = 1; t <= static_cast<int>(Message::Type::JobPublish); ++t) {
     QTest::newRow(messageTypeName(static_cast<Message::Type>(t))) << t;
   }
 }
@@ -409,6 +409,26 @@ void FileDragTests::messagesRoundTrip()
     break;
   case Offer:
     m.dragId = 0;
+    m.flags = 1;
+    break;
+  case JobOpen:
+    m.flags = static_cast<uint32_t>(JobMode::Clipboard);
+    m.index = 12;
+    m.size = 0x123456789abcdef0ull;
+    break;
+  case JobAccept:
+    m.flags = 1;
+    m.reason = CancelReason::Busy;
+    break;
+  case JobState:
+    m.flags = static_cast<uint32_t>(JobState::Completed);
+    m.index = 11;
+    m.size = 0x100000003ull;
+    break;
+  case JobCancel:
+    m.reason = CancelReason::User;
+    break;
+  case JobPublish:
     m.flags = 1;
     break;
   }
@@ -469,7 +489,8 @@ void FileDragTests::fileDragCodesAreNew()
   for (const char *code :
        {kMsgDFileDragCaps, kMsgDFileDragIcon, kMsgDFileDragBegin, kMsgDFileDragStart, kMsgDFileDragChunk,
         kMsgDFileDragEnd, kMsgDFileDragAck, kMsgDFileDragCancel, kMsgDFileDragDropped, kMsgDFileDragFinished,
-        kMsgDFileDragWatch, kMsgDFileDragOffer, kMsgDFileDragHandOff}) {
+        kMsgDFileDragWatch, kMsgDFileDragOffer, kMsgDFileDragHandOff, kMsgDFileDragJobOpen,
+        kMsgDFileDragJobAccept, kMsgDFileDragJobState, kMsgDFileDragJobCancel, kMsgDFileDragJobPublish}) {
     QVERIFY(isFileDragCode(reinterpret_cast<const uint8_t *>(code)));
     // never the deprecated drag codes or anything an older peer knows
     for (const char *old :
@@ -495,6 +516,40 @@ void FileDragTests::fileDragCodesAreNew()
   QVERIFY(
       memcmp(added[0], added[1], 4) != 0 && memcmp(added[1], added[2], 4) != 0 && memcmp(added[0], added[2], 4) != 0
   );
+}
+
+void FileDragTests::jobWireRejectsBadValues()
+{
+  auto read = [](auto write) {
+    MemoryStream stream;
+    write(stream);
+    uint8_t code[4];
+    stream.read(code, 4);
+    Message message;
+    std::string error;
+    return readMessage(&stream, code, message, &error);
+  };
+
+  QVERIFY(!read([](MemoryStream &s) { ProtocolUtil::writef(&s, kMsgDFileDragJobOpen, 1, 3, 1, 0, 0); }));
+  QVERIFY(!read([](MemoryStream &s) { ProtocolUtil::writef(&s, kMsgDFileDragJobOpen, 1, 1, 0, 0, 0); }));
+  QVERIFY(!read([](MemoryStream &s) { ProtocolUtil::writef(&s, kMsgDFileDragJobAccept, 1, 2, 0); }));
+  QVERIFY(!read([](MemoryStream &s) { ProtocolUtil::writef(&s, kMsgDFileDragJobState, 1, 6, 0, 0, 0); }));
+  QVERIFY(!read([](MemoryStream &s) { ProtocolUtil::writef(&s, kMsgDFileDragJobPublish, 1, 2); }));
+  QVERIFY(read([](MemoryStream &s) {
+    ProtocolUtil::writef(&s, kMsgDFileDragJobOpen, 1, static_cast<uint32_t>(JobMode::Inbox), 1, 0, 1);
+  }));
+  QVERIFY(read([](MemoryStream &s) { ProtocolUtil::writef(&s, kMsgDFileDragJobState, 1, 3, 1, 0, 1); }));
+}
+
+void FileDragTests::jobCapabilitiesRequireBothEnds()
+{
+  QVERIFY(!jobTransferAvailable(kCapJobs, kCapSource | kCapDestination | kCapReverse));
+  QVERIFY(!jobTransferAvailable(kCapSource | kCapDestination, kCapJobs));
+  QVERIFY(jobTransferAvailable(kCapSource | kCapJobs, kCapDestination | kCapJobs));
+  QVERIFY(!fileClipboardAvailable(kCapJobs, kCapJobs));
+  QVERIFY(!fileClipboardAvailable(kCapJobs | kCapClipboardFiles, kCapJobs));
+  QVERIFY(!fileClipboardAvailable(kCapJobs, kCapJobs | kCapClipboardFiles));
+  QVERIFY(fileClipboardAvailable(kCapJobs | kCapClipboardFiles, kCapJobs | kCapClipboardFiles));
 }
 
 void FileDragTests::readRejectsBadWatchAndOffer()

@@ -25,6 +25,8 @@ public:
 
   bool fileDragAvailable() const override;
   bool fileDragReverseAvailable() const override;
+  uint32_t fileDragPeerCapabilities() const override;
+  int fileDragProtocolMinor() const override;
   void fileDragSend(const deskflow::filedrag::Message &message) override;
 
 protected:

@@ -41,7 +41,29 @@ enum Capability : uint32_t
   /// Understands the client to server messages (kMsgDFileDragWatch, kMsgDFileDragOffer,
   /// kMsgDFileDragHandOff). Peers built before them never set it, so they never get them.
   kCapReverse = 1u << 2,
+  /// Understands the background-transfer messages (JobOpen/JobAccept/JobState/JobCancel/
+  /// JobPublish) in addition to the original drag messages. Both peers must set it before
+  /// any DFJ* message is sent; original file-drag builds of 1.9 do not.
+  kCapJobs = 1u << 3,
+  /// Can exchange files through the file clipboard (CF_HDROP). Implies kCapJobs.
+  kCapClipboardFiles = 1u << 4,
 };
+
+//! Bits that must be negotiated in addition to the original 1.9 capability bits
+constexpr uint32_t kCapJobExtension = kCapJobs | kCapClipboardFiles;
+
+//! True when both peers understand the background-transfer messages
+constexpr bool jobTransferAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapJobs) != 0 && (peerCaps & kCapJobs) != 0;
+}
+
+//! True when both peers can publish a received file list on the local clipboard
+constexpr bool fileClipboardAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return jobTransferAvailable(localCaps, peerCaps) && (localCaps & kCapClipboardFiles) != 0 &&
+         (peerCaps & kCapClipboardFiles) != 0;
+}
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps
 constexpr bool reverseDragAvailable(uint32_t serverCaps, uint32_t clientCaps)
@@ -71,6 +93,42 @@ enum class CancelReason : uint8_t
 
 const char *cancelReasonName(CancelReason reason);
 CancelReason cancelReasonFromInt(uint32_t value);
+
+//! How a background transfer was started. These values travel in Message::flags of JobOpen.
+enum class JobMode : uint8_t
+{
+  Inbox = 1,    ///< Save the files into the receiving user's Deskflow inbox, without a drag
+  Clipboard = 2, ///< Stage the files and publish them as a local file-list clipboard
+};
+
+const char *jobModeName(JobMode mode);
+
+//! State of a background transfer. These values travel in Message::flags of JobState.
+enum class JobState : uint8_t
+{
+  Accepted = 0,     ///< Receiver reserved a slot; waiting for Begin
+  Transferring = 1, ///< Data is arriving
+  Ready = 2,        ///< Clipboard job staged; waiting for JobPublish from the origin
+  Completed = 3,    ///< Files are committed (inbox) or published (clipboard)
+  Failed = 4,
+  Cancelled = 5,
+};
+
+const char *jobStateName(JobState state);
+bool validJobMode(uint32_t value);
+bool validJobState(uint32_t value);
+
+//! What the local core knows about one connected peer for the transfer status UI.
+struct FileTransferPeerInfo
+{
+  std::string name;          ///< peer name as shown by Deskflow
+  int protocolMinor = 0;     ///< negotiated minor version; 0 means older than 1.9/unknown
+  uint32_t remoteCaps = 0;   ///< kCap* flags received from the peer
+  bool canSendToPeer = false;    ///< original file drag from this computer to the peer
+  bool canReceiveFromPeer = false; ///< original file drag from the peer to this computer
+
+  bool operator==(const FileTransferPeerInfo &) const = default;
+};
 
 //! Size of the file chunks on the wire. Small so input events never wait long.
 constexpr uint32_t kChunkSize = 32 * 1024;
@@ -134,6 +192,14 @@ struct Message
     Watch = 11,   ///< server -> client: watch these sides (flags, a DirectionMask; 0 stops)
     Offer = 12,   ///< client -> server: files are at a watched edge (flags 1) or gone (flags 0)
     HandOff = 13, ///< server -> client: the cursor took the files to the server as dragId
+    // Background transfers. They are sent only after both peers set kCapJobs. Their fields
+    // are part of the same Message because the data plane (Begin, FileStart, Chunk, ...) is
+    // reused unchanged with dragId serving as the stream/job id.
+    JobOpen = 14,    ///< dragId=jobId, flags=JobMode, index=itemCount, size=totalBytes
+    JobAccept = 15,  ///< dragId=jobId, flags=1 accepted / 0 refused, reason=CancelReason
+    JobState = 16,   ///< dragId=jobId, flags=JobState, index=completedItems, size=bytesDone
+    JobCancel = 17,  ///< dragId=jobId, reason=CancelReason
+    JobPublish = 18, ///< dragId=jobId, flags=1 allow / 0 deny (clipboard jobs only)
   };
 
   Type type = Type::Caps;
@@ -157,8 +223,16 @@ struct Message
   static Message watch(uint32_t sides);
   static Message offer(bool ready);
   static Message handOff(uint32_t dragId);
+  static Message jobOpen(uint32_t jobId, JobMode mode, uint32_t itemCount, uint64_t totalBytes);
+  static Message jobAccept(uint32_t jobId, bool accepted, CancelReason reason = CancelReason::Unknown);
+  static Message jobState(uint32_t jobId, JobState state, uint32_t itemsDone, uint64_t bytesDone);
+  static Message jobCancel(uint32_t jobId, CancelReason reason);
+  static Message jobPublish(uint32_t jobId, bool allow);
 };
 
 const char *messageTypeName(Message::Type type);
+
+//! True for JobOpen/JobAccept/JobState/JobCancel/JobPublish (not the data-plane types)
+bool isJobControlType(Message::Type type);
 
 } // namespace deskflow::filedrag

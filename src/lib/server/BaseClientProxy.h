@@ -96,6 +96,18 @@ public:
     return false;
   }
 
+  //! Capability flags the peer advertised in kMsgDFileDragCaps (0 for older protocols)
+  virtual uint32_t fileDragPeerCapabilities() const
+  {
+    return 0;
+  }
+
+  //! Negotiated file-drag protocol minor version; 0 means older than 1.9/unknown
+  virtual int fileDragProtocolMinor() const
+  {
+    return 0;
+  }
+
   //! Sends a file drag message to this client (ignored if not available)
   virtual void fileDragSend(const deskflow::filedrag::Message &)
   {

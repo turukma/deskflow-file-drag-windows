@@ -173,6 +173,8 @@ public:
 
   //! A file drag message from the server, called by the server proxy
   void fileDragReceive(const deskflow::filedrag::Message &message);
+  //! Recompute the peer list shown by the transfer status UI after kMsgDFileDragCaps
+  void fileTransferCapsChanged();
 
   //@}
 
@@ -236,6 +238,7 @@ private:
   void fileDragWatch(uint32_t sides);
   void fileDragHandOff(uint32_t dragId);
   bool fileDragReceiveOutgoing(const deskflow::filedrag::Message &message);
+  void updateFileTransferPeers();
 
 private:
   std::string m_name;
@@ -274,4 +277,5 @@ private:
   // sent from here (0 = none) while the cursor is on the server
   uint32_t m_fileDragWatchSides = 0;
   uint32_t m_fileDragOutId = 0;
+  int16_t m_serverProtocolMinor = 0;
 };

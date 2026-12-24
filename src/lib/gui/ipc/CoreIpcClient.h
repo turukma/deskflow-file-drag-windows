@@ -20,6 +20,8 @@ public:
   explicit CoreIpcClient(QObject *parent = nullptr);
 
   void sendStop();
+  //! Sends one of the core's file-transfer UI commands with a base64url argument
+  void sendFileTransferCommand(const QString &command, const QString &args);
 
 Q_SIGNALS:
   void commandReceived(const QString &command, const QString &args);

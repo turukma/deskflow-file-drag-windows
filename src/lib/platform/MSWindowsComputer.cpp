@@ -28,6 +28,7 @@
 #include "platform/MSWindowsDesks.h"
 #include "platform/MSWindowsEventQueueBuffer.h"
 #include "platform/MSWindowsFileDragBridge.h"
+#include "platform/MSWindowsFileTransferManager.h"
 #include "platform/MSWindowsKeyState.h"
 #include "platform/MSWindowsScreenSaver.h"
 
@@ -142,6 +143,19 @@ MSWindowsComputer::MSWindowsComputer(bool isPrimary, bool useHooks, IEventQueue 
 
   // dragging files to and from other computers
   startFileDrag();
+
+  // background jobs (SendTo, file clipboard) and the transfer status/center UI
+  m_fileTransfer = std::make_unique<MSWindowsFileTransferManager>(
+      m_isPrimary, [this](const deskflow::filedrag::Message &message) {
+        m_events->addEvent(Event(
+            EventTypes::FileDrag, getEventTarget(),
+            static_cast<EventData *>(new deskflow::filedrag::FileDragEvent(
+                deskflow::filedrag::FileDragEvent::Kind::Send, message
+            ))
+        ));
+      }
+  );
+  m_fileTransfer->setLocalCapabilities(fileDragCapabilities());
 }
 
 MSWindowsComputer::~MSWindowsComputer()
@@ -152,6 +166,7 @@ MSWindowsComputer::~MSWindowsComputer()
     disable();
   }
   fileDragStopReleaseTimer();
+  m_fileTransfer.reset();
   m_fileDrag.reset();
   m_events->adoptBuffer(nullptr);
   m_events->removeHandler(EventTypes::System, m_events->getSystemTarget());
@@ -1810,7 +1825,20 @@ void MSWindowsComputer::startFileDrag()
 uint32_t MSWindowsComputer::fileDragCapabilities() const
 {
   // the helper does both roles: it sends drags from here and shows drags coming here
-  return m_fileDrag ? m_fileDrag->capabilities() : deskflow::filedrag::kCapNone;
+  uint32_t caps = m_fileDrag ? m_fileDrag->capabilities() : deskflow::filedrag::kCapNone;
+  if (m_fileTransfer) {
+    caps |= deskflow::filedrag::kCapJobs | deskflow::filedrag::kCapClipboardFiles;
+  }
+  return caps;
+}
+
+void MSWindowsComputer::fileTransferPeersChanged(
+    const std::vector<deskflow::filedrag::FileTransferPeerInfo> &peers
+)
+{
+  if (m_fileTransfer) {
+    m_fileTransfer->setPeers(peers);
+  }
 }
 
 void MSWindowsComputer::fileDragWatchEdges(uint32_t sideMask)

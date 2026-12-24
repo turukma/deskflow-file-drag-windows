@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -26,6 +27,7 @@ class MSWindowsScreenSaver;
 class Thread;
 class MSWindowsDropTarget;
 class MSWindowsFileDragBridge;
+class MSWindowsFileTransferManager;
 
 //! Implementation of IPlatformComputer for Microsoft Windows
 class MSWindowsComputer : public PlatformComputer
@@ -130,6 +132,7 @@ public:
   void fileDragHandOff(uint32_t dragId) override;
   void fileDragTakeBack() override;
   void fileDragReceive(const deskflow::filedrag::Message &message) override;
+  void fileTransferPeersChanged(const std::vector<deskflow::filedrag::FileTransferPeerInfo> &peers) override;
 
 protected:
   // IPlatformComputer overrides
@@ -350,6 +353,7 @@ private:
   void startFileDrag();
   void onFileDragFrame(uint8_t frame, const std::string &payload);
   std::unique_ptr<MSWindowsFileDragBridge> m_fileDrag;
+  std::unique_ptr<MSWindowsFileTransferManager> m_fileTransfer;
   //! secondary: we pressed the left button to start a drag and the release has not come yet
   bool m_fileDragPressed = false;
   //! secondary: a drag arrived (Begin) and its button press has not been made yet

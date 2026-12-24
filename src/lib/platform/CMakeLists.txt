@@ -49,6 +49,8 @@ if(WIN32)
     MSWindowsFileDragBridge.h
     MSWindowsFileDragPipe.cpp
     MSWindowsFileDragPipe.h
+    MSWindowsFileTransferManager.cpp
+    MSWindowsFileTransferManager.h
     MSWindowsHook.cpp
     MSWindowsHook.h
     MSWindowsKeyState.cpp

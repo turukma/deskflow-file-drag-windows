@@ -47,6 +47,8 @@ public:
   void applyLogLevel();
   void clearSettings();
   void retryDaemon();
+  //! Encodes the argument as base64url and sends it to the core (file-transfer UI actions)
+  void sendFileTransferCommand(const QString &command, const QString &args = QString());
 
   // getters
   Settings::CoreMode mode() const
@@ -94,6 +96,8 @@ Q_SIGNALS:
   void retryIn(int seconds);
   void peerFingerprint(const QString &fingerprint);
   void missingKeyboardLayouts(const QString &layouts);
+  void fileTransferStatusChanged(const QString &json);
+  void fileTransferJobsChanged(const QString &json);
 
 private Q_SLOTS:
   void onProcessFinished(int exitCode, QProcess::ExitStatus);

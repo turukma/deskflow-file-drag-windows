@@ -60,6 +60,50 @@ CancelReason cancelReasonFromInt(uint32_t value)
   return CancelReason::Unknown;
 }
 
+const char *jobModeName(JobMode mode)
+{
+  switch (mode) {
+    using enum JobMode;
+  case Inbox:
+    return "inbox";
+  case Clipboard:
+    return "clipboard";
+  default:
+    return "unknown";
+  }
+}
+
+const char *jobStateName(JobState state)
+{
+  switch (state) {
+    using enum JobState;
+  case Accepted:
+    return "accepted";
+  case Transferring:
+    return "transferring";
+  case Ready:
+    return "ready";
+  case Completed:
+    return "completed";
+  case Failed:
+    return "failed";
+  case Cancelled:
+    return "cancelled";
+  default:
+    return "unknown";
+  }
+}
+
+bool validJobMode(uint32_t value)
+{
+  return value == static_cast<uint32_t>(JobMode::Inbox) || value == static_cast<uint32_t>(JobMode::Clipboard);
+}
+
+bool validJobState(uint32_t value)
+{
+  return value <= static_cast<uint32_t>(JobState::Cancelled);
+}
+
 const char *messageTypeName(Message::Type type)
 {
   switch (type) {
@@ -90,9 +134,25 @@ const char *messageTypeName(Message::Type type)
     return "offer";
   case HandOff:
     return "hand-off";
+  case JobOpen:
+    return "job-open";
+  case JobAccept:
+    return "job-accept";
+  case JobState:
+    return "job-state";
+  case JobCancel:
+    return "job-cancel";
+  case JobPublish:
+    return "job-publish";
   default:
     return "?";
   }
+}
+
+bool isJobControlType(Message::Type type)
+{
+  using enum Message::Type;
+  return type == JobOpen || type == JobAccept || type == JobState || type == JobCancel || type == JobPublish;
 }
 
 bool Icon::isValid() const
@@ -167,6 +227,56 @@ Message Message::handOff(uint32_t dragId)
   Message m;
   m.type = Type::HandOff;
   m.dragId = dragId;
+  return m;
+}
+
+Message Message::jobOpen(uint32_t jobId, JobMode mode, uint32_t itemCount, uint64_t totalBytes)
+{
+  Message m;
+  m.type = Type::JobOpen;
+  m.dragId = jobId;
+  m.flags = static_cast<uint32_t>(mode);
+  m.index = itemCount;
+  m.size = totalBytes;
+  return m;
+}
+
+Message Message::jobAccept(uint32_t jobId, bool accepted, CancelReason reason)
+{
+  Message m;
+  m.type = Type::JobAccept;
+  m.dragId = jobId;
+  m.flags = accepted ? 1u : 0u;
+  m.reason = reason;
+  return m;
+}
+
+Message Message::jobState(uint32_t jobId, JobState state, uint32_t itemsDone, uint64_t bytesDone)
+{
+  Message m;
+  m.type = Type::JobState;
+  m.dragId = jobId;
+  m.flags = static_cast<uint32_t>(state);
+  m.index = itemsDone;
+  m.size = bytesDone;
+  return m;
+}
+
+Message Message::jobCancel(uint32_t jobId, CancelReason reason)
+{
+  Message m;
+  m.type = Type::JobCancel;
+  m.dragId = jobId;
+  m.reason = reason;
+  return m;
+}
+
+Message Message::jobPublish(uint32_t jobId, bool allow)
+{
+  Message m;
+  m.type = Type::JobPublish;
+  m.dragId = jobId;
+  m.flags = allow ? 1u : 0u;
   return m;
 }
 
@@ -649,7 +759,7 @@ bool decodeMessage(std::string_view encoded, Message &m, std::string *error)
     setError(error, "truncated message");
     return false;
   }
-  if (type < static_cast<uint8_t>(Message::Type::Caps) || type > static_cast<uint8_t>(Message::Type::HandOff)) {
+  if (type < static_cast<uint8_t>(Message::Type::Caps) || type > static_cast<uint8_t>(Message::Type::JobPublish)) {
     setError(error, "unknown message type");
     return false;
   }

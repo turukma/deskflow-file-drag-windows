@@ -58,6 +58,12 @@ public:
     // not supported before 1.9
   }
 
+  //! kCap* flags the server advertised (0 before the 1.9 Caps message or on older peers)
+  virtual uint32_t fileDragPeerCapabilities() const
+  {
+    return 0;
+  }
+
   //@}
 
 protected:

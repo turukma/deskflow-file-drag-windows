@@ -25,6 +25,7 @@
 #include "common/UrlConstants.h"
 #include "common/VersionInfo.h"
 #include "gui/Messages.h"
+#include "gui/FileTransferCenter.h"
 #include "gui/TlsUtility.h"
 #include "gui/core/CoreProcess.h"
 #include "gui/ipc/DaemonIpcClient.h"
@@ -79,6 +80,7 @@ MainWindow::MainWindow()
       m_actionRestartCore{new QAction(this)},
       m_actionStopCore{new QAction(this)},
       m_actionShowHelp{new QAction(this)},
+      m_actionFileTransfers{new QAction(this)},
       m_networkMonitor{new NetworkMonitor(this)}
 {
   ui->setupUi(this);
@@ -122,6 +124,8 @@ MainWindow::MainWindow()
   m_actionShowHelp->setIcon(QIcon::fromTheme(QStringLiteral("question")));
   m_actionShowHelp->setMenuRole(QAction::NoRole);
   m_actionShowHelp->setShortcut(QKeySequence::HelpContents);
+  m_actionFileTransfers->setIcon(QIcon::fromTheme(QStringLiteral("mail-attachment")));
+  m_actionFileTransfers->setMenuRole(QAction::NoRole);
 
   // Setup the Instance Checking
   // In case of a previous crash remove first
@@ -267,6 +271,7 @@ void MainWindow::connectSlots()
   connect(m_actionRestartCore, &QAction::triggered, this, &MainWindow::resetCore);
   connect(m_actionStopCore, &QAction::triggered, this, &MainWindow::stopCore);
   connect(m_actionShowHelp, &QAction::triggered, this, &MainWindow::showHelpViewer);
+  connect(m_actionFileTransfers, &QAction::triggered, this, &MainWindow::showFileTransferCenter);
 
   // Mac os tray will only show a menu
   if (!deskflow::platform::isMac())
@@ -278,6 +283,8 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::retryIn, this, &MainWindow::updateTimeoutDelay);
   connect(&m_coreProcess, &CoreProcess::peerFingerprint, this, &MainWindow::handlePeerFingerprint);
   connect(&m_coreProcess, &CoreProcess::missingKeyboardLayouts, this, &MainWindow::handleMissingKeyboardLayouts);
+  connect(&m_coreProcess, &CoreProcess::fileTransferStatusChanged, this, &MainWindow::handleFileTransferStatus);
+  connect(&m_coreProcess, &CoreProcess::fileTransferJobsChanged, this, &MainWindow::handleFileTransferJobs);
 
   if (Settings::value(Settings::Gui::AutoStartCore).toBool()) {
     connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStopCore, &QAction::trigger, Qt::UniqueConnection);
@@ -667,6 +674,7 @@ void MainWindow::createMenuBar()
 
   m_menuEdit->addAction(m_actionSettings);
 
+  m_menuView->addAction(m_actionFileTransfers);
   m_menuView->addAction(m_logDock->toggleViewAction());
 
   m_menuHelp->addAction(m_actionAbout);
@@ -685,7 +693,8 @@ void MainWindow::setupTrayIcon()
 {
   auto trayMenu = new QMenu(this);
   trayMenu->addActions(
-      {m_actionStartCore, m_actionRestartCore, m_actionStopCore, m_actionMinimize, m_actionRestore, m_actionTrayQuit}
+      {m_actionStartCore, m_actionRestartCore, m_actionStopCore, m_actionFileTransfers, m_actionMinimize,
+       m_actionRestore, m_actionTrayQuit}
   );
   trayMenu->insertSeparator(m_actionMinimize);
   trayMenu->insertSeparator(m_actionTrayQuit);
@@ -886,6 +895,47 @@ void MainWindow::handlePeerFingerprint(const QString &fingerprint)
   }
 }
 
+void MainWindow::handleFileTransferStatus(const QString &json)
+{
+  m_fileTransferStatusJson = json;
+  if (m_fileTransferCenter != nullptr) {
+    m_fileTransferCenter->setStatusJson(json);
+  }
+}
+
+void MainWindow::handleFileTransferJobs(const QString &json)
+{
+  m_fileTransferJobsJson = json;
+  if (m_fileTransferCenter != nullptr) {
+    m_fileTransferCenter->setJobsJson(json);
+  }
+}
+
+void MainWindow::showFileTransferCenter()
+{
+  if (m_fileTransferCenter == nullptr) {
+    m_fileTransferCenter = new FileTransferCenter(this);
+    connect(m_fileTransferCenter, &FileTransferCenter::cancelJobRequested, this, [this](quint64 id) {
+      m_coreProcess.sendFileTransferCommand(QStringLiteral("cancel"), QString::number(id));
+    });
+    connect(m_fileTransferCenter, &FileTransferCenter::openFolderRequested, this, [this](quint64 id) {
+      m_coreProcess.sendFileTransferCommand(QStringLiteral("openFolder"), QString::number(id));
+    });
+    connect(m_fileTransferCenter, &FileTransferCenter::publishJobRequested, this, [this](quint64 id) {
+      m_coreProcess.sendFileTransferCommand(QStringLiteral("publish"), QString::number(id));
+    });
+  }
+  if (!m_fileTransferStatusJson.isEmpty()) {
+    m_fileTransferCenter->setStatusJson(m_fileTransferStatusJson);
+  }
+  if (!m_fileTransferJobsJson.isEmpty()) {
+    m_fileTransferCenter->setJobsJson(m_fileTransferJobsJson);
+  }
+  m_fileTransferCenter->show();
+  m_fileTransferCenter->raise();
+  m_fileTransferCenter->activateWindow();
+}
+
 bool MainWindow::maybeHideToTray()
 {
   if (!Settings::value(Settings::Gui::CloseToTray).toBool()) {
@@ -1067,6 +1117,7 @@ void MainWindow::updateText()
   m_actionAbout->setText(tr("About %1...").arg(kAppName));
 
   m_actionShowHelp->setText(tr("View &Help"));
+  m_actionFileTransfers->setText(tr("File &transfers..."));
 
   //: start / restart core shortcut
   m_actionStartCore->setShortcut(QKeySequence(tr("Ctrl+S")));

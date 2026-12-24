@@ -23,6 +23,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaEnum>
 #include <QMutexLocker>
 #include <QRegularExpression>
@@ -662,6 +664,36 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     Q_EMIT peerFingerprint(args);
   } else if (command == "missingKeyboardLayouts") {
     Q_EMIT missingKeyboardLayouts(args);
+  } else if (command == "filedrag-status" || command == "filedrag-jobs") {
+    const auto decoded = QByteArray::fromBase64(args.toLatin1(), QByteArray::Base64UrlEncoding);
+    const auto json = QString::fromUtf8(decoded);
+    if (!json.isEmpty()) {
+      if (command == "filedrag-status") {
+        Q_EMIT fileTransferStatusChanged(json);
+      } else {
+        Q_EMIT fileTransferJobsChanged(json);
+      }
+    }
+  }
+}
+
+void CoreProcess::sendFileTransferCommand(const QString &command, const QString &args)
+{
+  if (m_coreIpcClient != nullptr) {
+    QJsonObject operation;
+    operation.insert(QStringLiteral("op"), command);
+    if (command == QStringLiteral("cancel") || command == QStringLiteral("openFolder") ||
+        command == QStringLiteral("publish")) {
+      operation.insert(QStringLiteral("id"), args.toLongLong());
+    } else if (!args.isEmpty()) {
+      operation.insert(QStringLiteral("arg"), args);
+    }
+    const auto encoded =
+        QJsonDocument(operation).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding |
+                                                                        QByteArray::OmitTrailingEquals);
+    m_coreIpcClient->sendFileTransferCommand(QStringLiteral("filedrag-op"), QString::fromLatin1(encoded));
+  } else {
+    qWarning("file transfer command is unavailable: the core IPC client is not connected");
   }
 }
 

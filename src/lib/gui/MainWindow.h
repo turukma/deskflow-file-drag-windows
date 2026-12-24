@@ -30,6 +30,7 @@ class QMenu;
 class QLocalServer;
 
 class DeskflowApplication;
+class FileTransferCenter;
 class LogDock;
 class StatusBar;
 
@@ -120,6 +121,9 @@ private:
   void handleConnectionRefused(deskflow::core::ConnectionRefusal reason);
   void handlePeerFingerprint(const QString &fingerprint);
   void handleMissingKeyboardLayouts(const QString &layouts);
+  void handleFileTransferStatus(const QString &json);
+  void handleFileTransferJobs(const QString &json);
+  void showFileTransferCenter();
   void closeEvent(QCloseEvent *event) override;
   bool maybeHideToTray();
   void secureSocket(bool secureSocket);
@@ -202,10 +206,16 @@ private:
   QAction *m_actionRestartCore = nullptr;
   QAction *m_actionStopCore = nullptr;
   QAction *m_actionShowHelp = nullptr;
+  QAction *m_actionFileTransfers = nullptr;
 
   // Network monitoring
   NetworkMonitor *m_networkMonitor = nullptr;
   QString m_currentIpAddress;
+
+  // File transfer status and Transfer Center (the core owns the actual state)
+  FileTransferCenter *m_fileTransferCenter = nullptr;
+  QString m_fileTransferStatusJson;
+  QString m_fileTransferJobsJson;
 
   // Server IP strategy optimization
   QStringList m_serverStartIPs;
