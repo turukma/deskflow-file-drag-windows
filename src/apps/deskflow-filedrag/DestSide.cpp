@@ -313,9 +313,20 @@ public:
         break;
       }
       totalRead += got;
-      ULONG put = 0;
-      hr = target->Write(buffer.data(), got, &put);
-      totalWritten += put;
+      ULONG offset = 0;
+      while (offset < got) {
+        ULONG put = 0;
+        hr = target->Write(buffer.data() + offset, got - offset, &put);
+        totalWritten += put;
+        offset += put;
+        if (FAILED(hr)) {
+          break;
+        }
+        if (put == 0) {
+          hr = STG_E_WRITEFAULT;
+          break;
+        }
+      }
       if (FAILED(hr)) {
         break;
       }

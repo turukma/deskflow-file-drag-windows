@@ -182,9 +182,11 @@ std::vector<std::wstring> pathsFromDataObject(IDataObject *data)
     const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
     for (UINT i = 0; i < count; ++i) {
       const UINT length = DragQueryFileW(drop, i, nullptr, 0);
-      std::wstring path(length, L'\0');
-      DragQueryFileW(drop, i, path.data(), length + 1);
-      if (!path.empty()) {
+      // DragQueryFileW writes length characters plus a terminating NUL.
+      std::wstring path(length + 1, L'\0');
+      const UINT copied = DragQueryFileW(drop, i, path.data(), static_cast<UINT>(path.size()));
+      if (copied != 0 && copied == length) {
+        path.resize(length);
         paths.push_back(std::move(path));
       }
     }
