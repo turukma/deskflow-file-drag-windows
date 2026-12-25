@@ -158,6 +158,18 @@ enum class EventTypes : uint32_t
   ServerAppForceReconnect,
   ServerAppResetServer,
 
+  /** Sent to the app's system target to ask the server (or, on a client, the server it is
+      connected to) to move the cursor to a computer. The data is a pointer to SwitchRequestInfo.
+  */
+  AppSwitchToComputerRequest,
+
+  /// Sent to the app's system target when the user's own mouse was pushed against an edge
+  /// that leads to the server, asking for a role swap. No data.
+  AppRoleSwapRequest,
+
+  /// Sent to a client's event target when the server sent role swap information. No data.
+  ClientSwapInfoReceived,
+
   /// This event is sent when key is down. Event data is a pointer to KeyInfo (count == 1)
   KeyStateKeyDown,
   /// This event is sent when key is up. Event data is a pointer to KeyInfo (count == 1)

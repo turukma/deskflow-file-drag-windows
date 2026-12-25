@@ -217,6 +217,20 @@ public:
   bool fileTransferFromLocal(const deskflow::filedrag::Message &message);
   //! Routes a background job message from a client to the local manager (true = job)
   bool fileTransferFromPeer(BaseClientProxy *client, const deskflow::filedrag::Message &message);
+  //! Move the cursor to the computer called \p computer (from the gui or a client request).
+  void switchToComputerByName(const std::string &computer);
+
+  //! Tell the gui and every 1.9+ client which computer has the cursor.
+  void notifyActiveComputer() const;
+
+  //! Send \p client what it needs to take over as server (1.9+ clients).
+  void sendSwapInfo(BaseClientProxy *client) const;
+
+  /*!
+  \p client wants to become the server: accept, and ask the gui to restart this
+  computer as a client of it at one of \p hosts (comma separated).
+  */
+  void handleRoleSwapRequest(BaseClientProxy *client, const std::string &hosts);
 
   //@}
 
@@ -449,6 +463,13 @@ private:
   std::string m_keyboardBroadcastingComputers;
 
   // all clients (including the primary client) indexed by name
+  // a role swap the client has been told about: once that client disconnects (it's
+  // restarting as the server), this computer restarts as its client
+  Stopwatch m_roleSwapTimer;
+  bool m_roleSwapPending = false;
+  std::string m_roleSwapClient;
+  std::string m_roleSwapHosts;
+
   using ClientList = std::map<std::string, BaseClientProxy *>;
   using ClientSet = std::set<BaseClientProxy *>;
   ClientList m_clients;

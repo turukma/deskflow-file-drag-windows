@@ -1436,6 +1436,101 @@ extern const char *const kMsgDSecureInputNotification;
  */
 extern const char *const kMsgDLanguageSynchronisation;
 
+/**
+ * @brief Active computer notification
+ *
+ * **Message Code**: `"DACT"`
+ * **Direction**: Primary → Secondary
+ * **Format**: `"DACT%s%s"`
+ * **Parameters**:
+ * - `$1`: Name of the computer that currently has the cursor (string)
+ * - `$2`: All connected computers as `name|platform` pairs joined by `,` (string)
+ *
+ * Sent whenever the cursor switches computers, and once after a client connects,
+ * so every computer can show which one is in use.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDActiveComputer;
+
+/**
+ * @brief Switch request
+ *
+ * **Message Code**: `"DSWR"`
+ * **Direction**: Secondary → Primary
+ * **Format**: `"DSWR%s"`
+ * **Parameters**:
+ * - `$1`: Name of the computer the cursor should move to (string)
+ *
+ * Asks the server to move the cursor to the named computer, the same as
+ * a `switchToScreen(name)` hotkey on the server.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDSwitchRequest;
+
+/**
+ * @brief Platform announcement
+ *
+ * **Message Code**: `"DPLT"`
+ * **Direction**: Secondary → Primary
+ * **Format**: `"DPLT%s"`
+ * **Parameters**:
+ * - `$1`: Client platform: `mac`, `windows` or `linux` (string)
+ *
+ * Sent once by the client during the handshake.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDPlatform;
+
+/**
+ * @brief Role swap information
+ *
+ * **Message Code**: `"DSWI"`
+ * **Direction**: Primary → Secondary
+ * **Format**: `"DSWI%1i%s"`
+ * **Parameters**:
+ * - `$1`: Edges of the client that lead to the server, a DirectionMask (1 byte)
+ * - `$2`: The server configuration, as written to a config file (string)
+ *
+ * Sent after a client connects. Lets the client notice when its own mouse is pushed
+ * against an edge that leads to the server, and become the server itself with the same
+ * layout.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDSwapInfo;
+
+/**
+ * @brief Role swap request
+ *
+ * **Message Code**: `"DSRQ"`
+ * **Direction**: Secondary → Primary
+ * **Format**: `"DSRQ%s"`
+ * **Parameters**:
+ * - `$1`: The client's addresses, comma separated (string)
+ *
+ * The client's own mouse was pushed toward the server: the client asks to become the
+ * server, and the server to become a client of it at one of these addresses.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDSwapRequest;
+
+/**
+ * @brief Role swap accepted
+ *
+ * **Message Code**: `"DSGO"`
+ * **Direction**: Primary → Secondary
+ * **Format**: `"DSGO"`
+ *
+ * The server agreed to a role swap and is about to restart as a client.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDSwapGo;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

@@ -145,6 +145,52 @@ void CoreProcess::daemonIpcClientConnected()
   m_daemonIpcClient->requestLogPath();
 }
 
+void CoreProcess::connectCoreIpc()
+{
+  if (m_processState != ProcessState::Started) {
+    return;
+  }
+
+  if (m_coreIpcClient) {
+    m_coreIpcClient->disconnectFromServer();
+    m_coreIpcClient->deleteLater();
+    m_coreIpcClient = nullptr;
+  }
+
+  m_coreIpcClient = new ipc::CoreIpcClient(this);
+
+  // keep trying while the core runs: in service mode the daemon may start it (or restart it)
+  // well after we asked, and without this connection the gui never hears from the core
+  auto retryLater = [this, client = m_coreIpcClient] {
+    client->deleteLater();
+    if (m_coreIpcClient != client)
+      return;
+    m_coreIpcClient = nullptr;
+    QTimer::singleShot(kCoreIpcRetryDelay, this, &CoreProcess::connectCoreIpc);
+  };
+
+  // queued so a modal dialog opened by a handler can't block readyRead and strand later messages
+  connect(
+      m_coreIpcClient, &ipc::CoreIpcClient::commandReceived, this, &CoreProcess::onCoreIpcMessageReceived,
+      Qt::QueuedConnection
+  );
+  connect(m_coreIpcClient, &ipc::CoreIpcClient::connected, this, [this] {
+    qDebug("connected to core ipc server");
+    if (m_coreIpcClient)
+      m_coreIpcClient->requestActiveComputer();
+  });
+  connect(m_coreIpcClient, &ipc::CoreIpcClient::connectionFailed, this, [retryLater] {
+    qWarning("failed to establish core ipc connection, retrying");
+    retryLater();
+  });
+  connect(m_coreIpcClient, &ipc::CoreIpcClient::serverShutdown, this, [retryLater] {
+    qDebug("core ipc server shut down");
+    retryLater();
+  });
+
+  m_coreIpcClient->connectToServer();
+}
+
 void CoreProcess::checkExistingProcess()
 {
   qInfo("checking existing core");
@@ -454,39 +500,7 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
         }
 
         // Delay briefly to give the core process time to start its IPC server.
-        QTimer::singleShot(kRetryDelay, this, [this] {
-          if (m_processState != ProcessState::Started) {
-            return;
-          }
-
-          if (m_coreIpcClient) {
-            m_coreIpcClient->disconnectFromServer();
-            m_coreIpcClient->deleteLater();
-            m_coreIpcClient = nullptr;
-          }
-
-          m_coreIpcClient = new ipc::CoreIpcClient(this);
-
-          // queued so a modal dialog opened by a handler can't block readyRead and strand later messages
-          connect(
-              m_coreIpcClient, &ipc::CoreIpcClient::commandReceived, this, &CoreProcess::onCoreIpcMessageReceived,
-              Qt::QueuedConnection
-          );
-          connect(m_coreIpcClient, &ipc::CoreIpcClient::connected, this, [] {
-            qDebug("connected to core ipc server");
-          });
-          connect(m_coreIpcClient, &ipc::CoreIpcClient::connectionFailed, this, [] {
-            qWarning("failed to establish core ipc connection");
-          });
-          connect(m_coreIpcClient, &ipc::CoreIpcClient::serverShutdown, this, [this, client = m_coreIpcClient] {
-            qDebug("core ipc server shut down cleanly");
-            client->deleteLater();
-            if (m_coreIpcClient == client)
-              m_coreIpcClient = nullptr;
-          });
-
-          m_coreIpcClient->connectToServer();
-        });
+        QTimer::singleShot(kRetryDelay, this, &CoreProcess::connectCoreIpc);
       },
       static_cast<Qt::ConnectionType>(Qt::SingleShotConnection | Qt::QueuedConnection)
   );
@@ -610,6 +624,10 @@ void CoreProcess::setConnectionState(ConnectionState state)
 
   m_connectionState = state;
   Q_EMIT connectionStateChanged(state);
+
+  if (state == ConnectionState::Disconnected) {
+    Q_EMIT activeComputerChanged({}, {});
+  }
 }
 
 void CoreProcess::setProcessState(ProcessState state)
@@ -624,6 +642,19 @@ void CoreProcess::setProcessState(ProcessState state)
   );
   m_processState = state;
   Q_EMIT processStateChanged(state);
+
+  if (state != ProcessState::Started) {
+    Q_EMIT activeComputerChanged({}, {});
+  }
+}
+
+void CoreProcess::requestSwitchToComputer(const QString &computer)
+{
+  if (m_coreIpcClient == nullptr) {
+    qWarning("can't switch computer, not connected to the core");
+    return;
+  }
+  m_coreIpcClient->sendSwitchTo(computer);
 }
 
 void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString &args)
@@ -637,6 +668,25 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
       return;
     }
     setConnectionState(state);
+  } else if (command == "activeComputer") {
+    // "<active>;<name|platform>,<name|platform>"
+    const auto separator = args.indexOf(';');
+    const auto active = separator < 0 ? args : args.left(separator);
+    const auto list = separator < 0 ? QString() : args.mid(separator + 1);
+    Q_EMIT activeComputerChanged(active, list.isEmpty() ? QStringList() : list.split(','));
+  } else if (command == "roleSwap") {
+    // "client;<hosts>" or "server;<base64 server config>"
+    const auto separator = args.indexOf(';');
+    if (separator < 0) {
+      qWarning("core ipc got invalid role swap: %s", qPrintable(args));
+      return;
+    }
+    const auto role = args.left(separator);
+    auto data = args.mid(separator + 1);
+    if (role == QStringLiteral("server")) {
+      data = QString::fromUtf8(QByteArray::fromBase64(data.toLatin1()));
+    }
+    Q_EMIT roleSwapRequested(role, data);
   } else if (command == "connectedClients") {
     const auto clients = args.isEmpty() ? QStringList() : args.split(",");
     Q_EMIT connectedClientsChanged(clients);

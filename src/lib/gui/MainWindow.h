@@ -26,6 +26,9 @@
 #endif
 
 class QAction;
+class QHBoxLayout;
+class QLabel;
+class QTimer;
 class QMenu;
 class QLocalServer;
 
@@ -117,6 +120,18 @@ private:
   void setupTrayIcon();
   void applyConfig();
   void setTrayIcon();
+  void handleActiveComputerChanged(const QString &active, const QStringList &computers);
+  void updateSwitchMenu();
+  void setupActiveComputerBar();
+  void handleRoleSwap(const QString &role, const QString &data);
+  void finishRoleSwap();
+  void revertRoleSwap();
+  static void shareTrustAcrossRoles();
+  static QString writeSwapConfig(const QString &config);
+  inline static const auto kSwapConfigName = QStringLiteral("deskflow-server-swap.conf");
+  void startCoreWhenStopped(int attempts = 50);
+  void updateActiveComputerBar();
+  bool setActiveComputerTrayIcon();
   void handleUnrecognisedClient(const QString &clientName);
   void handleConnectionRefused(deskflow::core::ConnectionRefusal reason);
   void handlePeerFingerprint(const QString &fingerprint);
@@ -183,6 +198,16 @@ private:
   QStringList m_checkedClients;
   QStringList m_checkedServers;
   QSystemTrayIcon *m_trayIcon = nullptr;
+  QMenu *m_trayMenu = nullptr;
+  QString m_activeComputer;
+  QStringList m_computers; // "name|platform"
+  QList<QAction *> m_switchActions;
+  QTimer *m_roleSwapTimer = nullptr;
+  QString m_roleSwapRole; // the role a swap in progress is changing to, empty if none
+  QWidget *m_activeComputerBar = nullptr;
+  QLabel *m_activeComputerIcon = nullptr;
+  QLabel *m_activeComputerLabel = nullptr;
+  QHBoxLayout *m_activeComputerButtons = nullptr;
   QLocalServer *m_guiDupeChecker = nullptr;
   deskflow::gui::ipc::DaemonIpcClient *m_daemonIpcClient = nullptr;
 

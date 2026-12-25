@@ -35,6 +35,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <sstream>
+#include <utility>
 
 using namespace deskflow::server;
 
@@ -130,6 +132,9 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
 
   // set initial configuration
   setConfig(config);
+
+  // let the gui know the cursor starts on the server
+  notifyActiveComputer();
 
   // If we are using libportal, we need to set the primary client first.
   // This enables the rules of the primary client. The hotkeys are then enabled in EiComputer.cpp after the rules
@@ -237,6 +242,33 @@ bool Server::setConfig(const ServerConfig &config)
     m_inputFilter->addFilterRule(rule);
   }
 
+  // a hotkey that always brings the cursor home, even when the computer it's on stops
+  // responding (e.g. it's showing a screen deskflow can't control): ctrl+alt+super+M,
+  // which is control+option+command+M on a mac.
+  {
+    IPlatformComputer::KeyInfo *key =
+        IPlatformComputer::KeyInfo::alloc('m', KeyModifierControl | KeyModifierAlt | KeyModifierSuper, 0, 0);
+    InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, key));
+    rule.adoptAction(new InputFilter::SwitchToComputerAction(m_events, getName(m_primaryClient)), true);
+    m_inputFilter->addFilterRule(rule);
+  }
+
+  // ctrl+alt+super+arrow moves the cursor to the computer on that side (control+option+command
+  // on a mac). a client watches the same keys on its own keyboard to take over as server.
+  {
+    using enum Direction;
+    const std::pair<KeyID, Direction> arrows[] = {
+        {kKeyLeft, Left}, {kKeyRight, Right}, {kKeyUp, Top}, {kKeyDown, Bottom}
+    };
+    for (const auto &[key, dir] : arrows) {
+      IPlatformComputer::KeyInfo *info =
+          IPlatformComputer::KeyInfo::alloc(key, KeyModifierControl | KeyModifierAlt | KeyModifierSuper, 0, 0);
+      InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, info));
+      rule.adoptAction(new InputFilter::SwitchInDirectionAction(m_events, dir), true);
+      m_inputFilter->addFilterRule(rule);
+    }
+  }
+
   // tell primary computer about reconfiguration
   m_primaryClient->reconfigure(getActivePrimarySides());
 
@@ -276,6 +308,8 @@ void Server::adoptClient(BaseClientProxy *client)
   LOG_DEBUG("client \"%s\" has connected", getName(client).c_str());
   ipcSendConnectionState(deskflow::core::ConnectionState::Connected);
   sendConnectedClientsIpc();
+  notifyActiveComputer();
+  sendSwapInfo(client);
 
   // send configuration options to client
   sendOptions(client);
@@ -332,6 +366,115 @@ void Server::sendConnectedClientsIpc() const
     }
   }
   ipcSendToClient("connectedClients", clientList.join(","));
+}
+
+void Server::switchToComputerByName(const std::string &computer)
+{
+  // an empty name means the server itself
+  std::string name = computer.empty() ? getName(m_primaryClient) : m_config->getCanonicalName(computer);
+  if (name.empty()) {
+    name = computer;
+  }
+
+  const auto index = m_clients.find(name);
+  if (index == m_clients.end()) {
+    LOG_WARN("can't switch to \"%s\", computer is not connected", computer.c_str());
+    return;
+  }
+  if (index->second == m_active) {
+    LOG_DEBUG("already on \"%s\"", name.c_str());
+    return;
+  }
+
+  // land in the middle of the target computer's screen. the remembered jump position is
+  // usually the edge the cursor last left through, where the slightest movement would
+  // carry it straight back.
+  BaseClientProxy *target = index->second;
+  int32_t x;
+  int32_t y;
+  int32_t w;
+  int32_t h;
+  target->getShape(x, y, w, h);
+
+  m_active->setJumpCursorPos(m_x, m_y);
+  LOG_INFO("switching to \"%s\" on request", name.c_str());
+  switchComputer(target, x + w / 2, y + h / 2, false);
+}
+
+void Server::sendSwapInfo(BaseClientProxy *client) const
+{
+  using enum Direction;
+  const auto clientName = getName(client);
+  const auto serverName = getName(m_primaryClient);
+
+  // the client's edges that lead to the server
+  uint32_t edges = 0;
+  for (const auto dir : {Left, Right, Top, Bottom}) {
+    if (m_config->getNeighbor(clientName, dir, 0.5f, nullptr) == serverName) {
+      edges |= 1u << static_cast<int>(dir);
+    }
+  }
+
+  std::ostringstream text;
+  text << *m_config;
+
+  // drop the listen address: it's this computer's, and would be wrong on the new server
+  std::istringstream lines(text.str());
+  std::string config;
+  for (std::string line; std::getline(lines, line);) {
+    if (const auto start = line.find_first_not_of(" \t");
+        start != std::string::npos && line.compare(start, 7, "address") == 0) {
+      continue;
+    }
+    config += line + "\n";
+  }
+  client->sendSwapInfo(edges, config);
+}
+
+void Server::handleRoleSwapRequest(BaseClientProxy *client, const std::string &hosts)
+{
+  // a swap restarts both computers' cores; ignore repeats while one is under way
+  if (m_roleSwapPending && m_roleSwapTimer.getTime() < 10.0) {
+    LOG_DEBUG("ignoring role swap request, a swap is already under way");
+    return;
+  }
+  if (hosts.empty()) {
+    LOG_WARN("ignoring role swap request from \"%s\", it sent no address", getName(client).c_str());
+    return;
+  }
+
+  // only tell the gui once the client has acted on the go-ahead and dropped the connection;
+  // switching now could cut the connection before the go-ahead reaches the client, leaving
+  // both computers waiting for a server
+  LOG_INFO("\"%s\" asked to take over as server, waiting for it to restart", getName(client).c_str());
+  m_roleSwapPending = true;
+  m_roleSwapTimer.reset();
+  m_roleSwapClient = getName(client);
+  m_roleSwapHosts = hosts;
+  client->roleSwapAccepted();
+}
+
+void Server::notifyActiveComputer() const
+{
+  if (m_active == nullptr) {
+    return;
+  }
+
+  const auto active = getName(m_active);
+  std::string computers;
+  for (const auto &[name, client] : m_clients) {
+    if (!computers.empty()) {
+      computers += ",";
+    }
+    computers += name + "|" + client->getPlatform();
+  }
+
+  ipcSendActiveComputer(QString::fromStdString(active), QString::fromStdString(computers));
+  for (const auto &[name, client] : m_clients) {
+    if (client != m_primaryClient) {
+      client->activeComputerChanged(active, computers);
+    }
+  }
 }
 
 std::string Server::getName(const BaseClientProxy *client) const
@@ -519,6 +662,7 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
 
     auto *info = new Server::SwitchToComputerInfo(m_active->getName());
     m_events->addEvent(Event(EventTypes::ServerComputerSwitched, this, info));
+    notifyActiveComputer();
   } else {
     m_active->mouseMove(x, y);
   }
@@ -1309,6 +1453,16 @@ void Server::handleSwitchWaitTimeout()
 void Server::handleClientDisconnected(BaseClientProxy *client)
 {
   fileDragClientGone(client);
+  // the client we agreed to swap roles with has restarted as the server: follow it
+  if (m_roleSwapPending && getName(client) == m_roleSwapClient) {
+    m_roleSwapPending = false;
+    if (m_roleSwapTimer.getTime() < 15.0) {
+      LOG_INFO("\"%s\" is now the server, becoming its client", m_roleSwapClient.c_str());
+      ipcSendToClient("roleSwap", QStringLiteral("client;%1").arg(QString::fromStdString(m_roleSwapHosts)));
+    } else {
+      LOG_INFO("\"%s\" disconnected too late, not swapping roles", m_roleSwapClient.c_str());
+    }
+  }
 
   // client has disconnected.  it might be an old client or an
   // active client.  we don't care so just handle it both ways.
@@ -1319,6 +1473,7 @@ void Server::handleClientDisconnected(BaseClientProxy *client)
   using enum deskflow::core::ConnectionState;
   ipcSendConnectionState(m_clients.size() <= 1 ? Listening : Connected);
   sendConnectedClientsIpc();
+  notifyActiveComputer();
 
   delete client;
 }

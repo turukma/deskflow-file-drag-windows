@@ -22,6 +22,8 @@ public:
   void sendStop();
   //! Sends one of the core's file-transfer UI commands with a base64url argument
   void sendFileTransferCommand(const QString &command, const QString &args);
+  void sendSwitchTo(const QString &computer);
+  void requestActiveComputer();
 
 Q_SIGNALS:
   void commandReceived(const QString &command, const QString &args);

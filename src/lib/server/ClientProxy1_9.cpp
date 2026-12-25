@@ -9,7 +9,11 @@
 #include "base/Log.h"
 #include "deskflow/FileDragCodec.h"
 #include "deskflow/FileDragProtocol.h"
+#include "deskflow/ProtocolTypes.h"
+#include "deskflow/ProtocolUtil.h"
 #include "server/Server.h"
+
+#include <cstring>
 
 using namespace deskflow::filedrag;
 
@@ -81,79 +85,149 @@ void ClientProxy1_9::fileDragSend(const Message &message)
   writeMessage(getStream(), message);
 }
 
+std::string ClientProxy1_9::getPlatform() const
+{
+  return m_platform;
+}
+
+void ClientProxy1_9::activeComputerChanged(const std::string &active, const std::string &computers)
+{
+  LOG_DEBUG("send active computer to \"%s\": active=%s", getName().c_str(), active.c_str());
+  ProtocolUtil::writef(getStream(), kMsgDActiveComputer, &active, &computers);
+}
+
+void ClientProxy1_9::sendSwapInfo(uint32_t edges, const std::string &config)
+{
+  LOG_DEBUG("send swap info to \"%s\": edges=0x%02x", getName().c_str(), edges);
+  ProtocolUtil::writef(getStream(), kMsgDSwapInfo, static_cast<uint8_t>(edges), &config);
+}
+
+void ClientProxy1_9::roleSwapAccepted()
+{
+  LOG_DEBUG("send swap go to \"%s\"", getName().c_str());
+  ProtocolUtil::writef(getStream(), kMsgDSwapGo);
+}
+
+bool ClientProxy1_9::parseHandshakeMessage(const uint8_t *code)
+{
+  return parseMessage1_9(code) || ClientProxy1_8::parseHandshakeMessage(code);
+}
+
 bool ClientProxy1_9::parseMessage(const uint8_t *code)
 {
-  if (!isFileDragCode(code)) {
-    return ClientProxy1_8::parseMessage(code);
-  }
+  if (isFileDragCode(code)) {
+    Message message;
+    std::string error;
+    if (!readMessage(getStream(), code, message, &error)) {
+      if (message.type == Message::Type::Begin && message.dragId != 0) {
+        // well formed but refused (unsafe path, bad list): cancel just this drag
+        LOG_WARN("refusing file drag %u from \"%s\": %s", message.dragId, getName().c_str(), error.c_str());
+        fileDragSend(Message::cancel(message.dragId, CancelReason::Invalid));
+        m_server->onFileDragMessage(this, Message::cancel(message.dragId, CancelReason::Invalid));
+        return true;
+      }
+      LOG_ERR("bad file drag message from \"%s\": %s", getName().c_str(), error.c_str());
+      return false;
+    }
 
-  Message message;
-  std::string error;
-  if (!readMessage(getStream(), code, message, &error)) {
-    if (message.type == Message::Type::Begin && message.dragId != 0) {
-      // well formed but refused (unsafe path, bad list): cancel just this drag
-      LOG_WARN("refusing file drag %u from \"%s\": %s", message.dragId, getName().c_str(), error.c_str());
-      fileDragSend(Message::cancel(message.dragId, CancelReason::Invalid));
-      m_server->onFileDragMessage(this, Message::cancel(message.dragId, CancelReason::Invalid));
+    switch (message.type) {
+      using enum Message::Type;
+    case Caps: {
+      m_peerCaps = message.flags;
+      if (!m_sentCaps) {
+        m_sentCaps = true;
+        writeMessage(getStream(), Message::caps(m_server->fileDragLocalCapabilities()));
+      }
+      // once per connection; says at a glance which way files can be dragged
+      LOG_INFO(
+          "client \"%s\" %s file drags from here and %s send file drags here (capabilities 0x%x)", getName().c_str(),
+          (m_peerCaps & kCapDestination) != 0 ? "can receive" : "cannot receive",
+          fileDragReverseAvailable() ? "can" : "cannot", m_peerCaps
+      );
+      m_server->fileTransferPeerCapsChanged();
       return true;
     }
-    LOG_ERR("bad file drag message from \"%s\": %s", getName().c_str(), error.c_str());
-    return false;
-  }
 
-  switch (message.type) {
-    using enum Message::Type;
-  case Caps: {
-    m_peerCaps = message.flags;
-    if (!m_sentCaps) {
-      m_sentCaps = true;
-      writeMessage(getStream(), Message::caps(m_server->fileDragLocalCapabilities()));
-    }
-    // once per connection; says at a glance which way files can be dragged
-    LOG_INFO(
-        "client \"%s\" %s file drags from here and %s send file drags here (capabilities 0x%x)", getName().c_str(),
-        (m_peerCaps & kCapDestination) != 0 ? "can receive" : "cannot receive",
-        fileDragReverseAvailable() ? "can" : "cannot", m_peerCaps
-    );
-    m_server->fileTransferPeerCapsChanged();
-    return true;
-  }
-
-  case Ack:
-  case Cancel:
-  case Dropped:
-  case Finished:
-    m_server->onFileDragMessage(this, message);
-    return true;
-
-  case JobOpen:
-  case JobAccept:
-  case JobState:
-  case JobCancel:
-  case JobPublish:
-    if (!jobTransferAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps)) {
-      LOG_WARN("unexpected file transfer %s from \"%s\"", messageTypeName(message.type), getName().c_str());
+    case Ack:
+    case Cancel:
+    case Dropped:
+    case Finished:
+      m_server->onFileDragMessage(this, message);
       return true;
-    }
-    m_server->onFileDragMessage(this, message);
-    return true;
 
-  case Offer:
-  case Icon:
-  case Begin:
-  case FileStart:
-  case Chunk:
-  case FileEnd:
-    if (!fileDragReverseAvailable()) {
+    case JobOpen:
+    case JobAccept:
+    case JobState:
+    case JobCancel:
+    case JobPublish:
+      if (!jobTransferAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps)) {
+        LOG_WARN("unexpected file transfer %s from \"%s\"", messageTypeName(message.type), getName().c_str());
+        return true;
+      }
+      m_server->onFileDragMessage(this, message);
+      return true;
+
+    case Offer:
+    case Icon:
+    case Begin:
+    case FileStart:
+    case Chunk:
+    case FileEnd:
+      if (!fileDragReverseAvailable()) {
+        LOG_WARN("unexpected file drag %s from \"%s\"", messageTypeName(message.type), getName().c_str());
+        return true;
+      }
+      m_server->onFileDragMessage(this, message);
+      return true;
+
+    default:
+      // watch and hand-off only travel from the server to the client
       LOG_WARN("unexpected file drag %s from \"%s\"", messageTypeName(message.type), getName().c_str());
       return true;
     }
-    m_server->onFileDragMessage(this, message);
-    return true;
+  }
+  return parseMessage1_9(code) || ClientProxy1_8::parseMessage(code);
+}
 
-  default:
-    // watch and hand-off only travel from the server to the client
-    LOG_WARN("unexpected file drag %s from \"%s\"", messageTypeName(message.type), getName().c_str());
+bool ClientProxy1_9::parseMessage1_9(const uint8_t *code)
+{
+  if (memcmp(code, kMsgDPlatform, 4) == 0) {
+    std::string platform;
+    if (!ProtocolUtil::readf(getStream(), kMsgDPlatform + 4, &platform)) {
+      return false;
+    }
+    LOG_DEBUG("client \"%s\" platform: %s", getName().c_str(), platform.c_str());
+    m_platform = platform;
+    if (auto *server = getServer(); server != nullptr) {
+      // the platform is part of the computer list, so resend it
+      server->notifyActiveComputer();
+    }
     return true;
   }
+
+  if (memcmp(code, kMsgDSwitchRequest, 4) == 0) {
+    std::string computer;
+    if (!ProtocolUtil::readf(getStream(), kMsgDSwitchRequest + 4, &computer)) {
+      return false;
+    }
+    LOG_INFO("client \"%s\" asked to switch to \"%s\"", getName().c_str(), computer.c_str());
+    if (auto *server = getServer(); server != nullptr) {
+      server->switchToComputerByName(computer);
+    }
+    return true;
+  }
+
+  if (memcmp(code, kMsgDSwapRequest, 4) == 0) {
+    std::string hosts;
+    if (!ProtocolUtil::readf(getStream(), kMsgDSwapRequest + 4, &hosts)) {
+      return false;
+    }
+    LOG_INFO("client \"%s\" asked to take over as server", getName().c_str());
+    if (auto *server = getServer(); server != nullptr) {
+      server->handleRoleSwapRequest(this, hosts);
+    }
+    return true;
+  }
+
+  return false;
 }

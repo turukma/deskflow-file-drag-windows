@@ -27,6 +27,16 @@ void CoreIpcClient::sendFileTransferCommand(const QString &command, const QStrin
   sendMessage(args.isEmpty() ? command : QStringLiteral("%1=%2").arg(command, args));
 }
 
+void CoreIpcClient::sendSwitchTo(const QString &computer)
+{
+  sendMessage(QStringLiteral("switchTo=%1").arg(computer));
+}
+
+void CoreIpcClient::requestActiveComputer()
+{
+  sendMessage(QStringLiteral("getActiveComputer"));
+}
+
 void CoreIpcClient::processCommand(const QString &command, const QStringList &parts)
 {
   const auto args = parts.size() >= 2 ? parts.at(1) : QString();

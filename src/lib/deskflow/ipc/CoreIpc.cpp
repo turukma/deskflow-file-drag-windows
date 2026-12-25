@@ -36,3 +36,12 @@ void ipcSendTransientToClient(const QString &command, const QString &args)
       Qt::QueuedConnection
   );
 }
+
+void ipcSendActiveComputer(const QString &active, const QString &computers)
+{
+  auto &server = deskflow::core::ipc::CoreIpcServer::instance();
+  QMetaObject::invokeMethod(
+      &server, [active, computers] { deskflow::core::ipc::CoreIpcServer::instance().setActiveComputer(active, computers); },
+      Qt::QueuedConnection
+  );
+}

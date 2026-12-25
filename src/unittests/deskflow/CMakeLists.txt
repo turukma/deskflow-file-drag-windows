@@ -80,3 +80,10 @@ if(BUILD_X11_SUPPORT)
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
   )
 endif()
+create_test(
+  NAME EdgePushAccumulatorTests
+  DEPENDS app
+  LIBS base ${extra_libs}
+  SOURCE EdgePushAccumulatorTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)

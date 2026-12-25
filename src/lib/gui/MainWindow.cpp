@@ -10,6 +10,7 @@
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 
+#include "ActiveComputerIcon.h"
 #include "Diagnostic.h"
 #include "StyleUtils.h"
 
@@ -36,7 +37,11 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFile>
 #include <QFileDialog>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QMenu>
@@ -49,7 +54,10 @@
 #include <QRegularExpressionValidator>
 #include <QScreen>
 #include <QScrollBar>
+#include <QStandardPaths>
+#include <QTimer>
 
+#include <algorithm>
 #include <memory>
 
 #if defined(Q_OS_MACOS)
@@ -84,6 +92,7 @@ MainWindow::MainWindow()
       m_networkMonitor{new NetworkMonitor(this)}
 {
   ui->setupUi(this);
+  setupActiveComputerBar();
 
   setWindowIcon(QIcon::fromTheme(kRevFqdnName));
 
@@ -278,6 +287,8 @@ void MainWindow::connectSlots()
     connect(m_trayIcon, &QSystemTrayIcon::activated, this, &MainWindow::trayIconActivated);
 
   connect(&m_coreProcess, &CoreProcess::connectedClientsChanged, this, &MainWindow::serverClientsChanged);
+  connect(&m_coreProcess, &CoreProcess::activeComputerChanged, this, &MainWindow::handleActiveComputerChanged);
+  connect(&m_coreProcess, &CoreProcess::roleSwapRequested, this, &MainWindow::handleRoleSwap);
   connect(&m_coreProcess, &CoreProcess::unrecognisedClient, this, &MainWindow::handleUnrecognisedClient);
   connect(&m_coreProcess, &CoreProcess::connectionRefused, this, &MainWindow::handleConnectionRefused);
   connect(&m_coreProcess, &CoreProcess::retryIn, this, &MainWindow::updateTimeoutDelay);
@@ -701,9 +712,381 @@ void MainWindow::setupTrayIcon()
   trayMenu->insertSeparator(m_actionMinimize);
   trayMenu->insertSeparator(m_actionTrayQuit);
   m_trayIcon->setContextMenu(trayMenu);
+  m_trayMenu = trayMenu;
 
   setTrayIcon();
   m_trayIcon->show();
+}
+
+void MainWindow::handleActiveComputerChanged(const QString &active, const QStringList &computers)
+{
+  qInfo().noquote() << "active computer:" << (active.isEmpty() ? QStringLiteral("(none)") : active)
+                    << "computers:" << computers.join(QStringLiteral(", "));
+  if (active == m_activeComputer && computers == m_computers)
+    return;
+
+  if (m_roleSwapRole == QStringLiteral("server") && computers.size() >= 2) {
+    finishRoleSwap();
+    // the user was heading for the other computer: take the cursor there
+    for (const auto &entry : computers) {
+      if (const auto name = entry.section('|', 0, 0); name != active) {
+        QTimer::singleShot(300, this, [this, name] { m_coreProcess.requestSwitchToComputer(name); });
+        break;
+      }
+    }
+  }
+
+  m_activeComputer = active;
+  m_computers = computers;
+  updateSwitchMenu();
+  updateActiveComputerBar();
+  setTrayIcon();
+}
+
+void MainWindow::updateSwitchMenu()
+{
+  if (m_trayMenu == nullptr)
+    return;
+
+  for (auto *action : std::as_const(m_switchActions)) {
+    m_trayMenu->removeAction(action);
+    action->deleteLater();
+  }
+  m_switchActions.clear();
+
+  // nothing to switch between until another computer is connected
+  if (m_activeComputer.isEmpty() || m_computers.size() < 2)
+    return;
+
+  auto describe = [](const QString &name, const QString &platform) {
+    const auto label = platformLabel(platform);
+    return label.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, label);
+  };
+
+  QString activePlatform;
+  for (const auto &entry : std::as_const(m_computers)) {
+    if (entry.section('|', 0, 0) == m_activeComputer)
+      activePlatform = entry.section('|', 1);
+  }
+
+  auto *header = new QAction(tr("In use: %1").arg(describe(m_activeComputer, activePlatform)), m_trayMenu);
+  header->setEnabled(false);
+  m_switchActions.append(header);
+
+  for (const auto &entry : std::as_const(m_computers)) {
+    const auto name = entry.section('|', 0, 0);
+    const auto platform = entry.section('|', 1);
+    auto *action = new QAction(tr("Switch to %1").arg(describe(name, platform)), m_trayMenu);
+    action->setCheckable(true);
+    action->setChecked(name == m_activeComputer);
+    connect(action, &QAction::triggered, this, [this, action, name] {
+      if (name == m_activeComputer) {
+        action->setChecked(true);
+        return;
+      }
+      qInfo().noquote() << "switch to computer requested from tray menu:" << name;
+      m_coreProcess.requestSwitchToComputer(name);
+    });
+    m_switchActions.append(action);
+  }
+
+  auto *separator = new QAction(m_trayMenu);
+  separator->setSeparator(true);
+  m_switchActions.append(separator);
+
+  const auto existing = m_trayMenu->actions();
+  m_trayMenu->insertActions(existing.isEmpty() ? nullptr : existing.first(), m_switchActions);
+}
+
+void MainWindow::handleRoleSwap(const QString &role, const QString &data)
+{
+  if (!m_roleSwapRole.isEmpty()) {
+    qWarning("role swap: ignoring a request, a swap is already in progress");
+    return;
+  }
+
+  if (role == QStringLiteral("client")) {
+    // the other computer is taking over as server: connect to it
+    qInfo().noquote() << "role swap: becoming a client of" << data;
+    ui->lineHostname->setText(data);
+    ui->rbModeClient->setChecked(true);
+  } else if (role == QStringLiteral("server")) {
+    qInfo("role swap: becoming the server");
+    // our own layout will do only if it already has every connected computer; a computer that
+    // was only ever a client doesn't, so it uses the layout the old server sent
+    bool ownLayoutFits = !m_computers.isEmpty();
+    for (const auto &entry : std::as_const(m_computers)) {
+      const auto name = entry.section('|', 0, 0);
+      const auto &computers = std::as_const(m_serverConfig).computers();
+      const bool known = std::any_of(computers.begin(), computers.end(), [&name](const auto &computer) {
+        return !computer.isNull() && (computer.name() == name || computer.aliases().contains(name));
+      });
+      ownLayoutFits = ownLayoutFits && known;
+    }
+
+    if (ownLayoutFits) {
+      // undo an earlier swap's borrowed layout
+      if (Settings::value(Settings::Server::ExternalConfigFile).toString().endsWith(kSwapConfigName))
+        Settings::setValue(Settings::Server::ExternalConfig, false);
+    } else {
+      const auto path = writeSwapConfig(data);
+      if (path.isEmpty()) {
+        // don't stop being a client: the server only gives up its role once we disconnect
+        qWarning("role swap: no usable layout to become the server with, not swapping");
+        return;
+      }
+      Settings::setValue(Settings::Server::ExternalConfig, true);
+      Settings::setValue(Settings::Server::ExternalConfigFile, path);
+      qInfo().noquote() << "role swap: using the old server's layout from" << path;
+    }
+    // the core takes the list of computers from the settings, not the layout file: a computer
+    // that was only ever a client has none, so add every connected computer
+    for (const auto &entry : std::as_const(m_computers)) {
+      const auto name = entry.section('|', 0, 0);
+      if (!name.isEmpty() && Settings::value(Settings::Computer::Name.arg(name)).toString().isEmpty()) {
+        Settings::setValue(Settings::Computer::Name.arg(name), name);
+        qInfo().noquote() << "role swap: added computer" << name;
+      }
+    }
+    ui->rbModeServer->setChecked(true);
+  } else {
+    qWarning().noquote() << "role swap: unknown role" << role;
+    return;
+  }
+
+  // the other computer is already trusted in its old role; trust it in the new one too,
+  // or the swap would stop at a fingerprint prompt on each screen
+  shareTrustAcrossRoles();
+
+  saveSettings();
+  // changing mode stops the core; start it again in the new role once it's down
+  if (m_coreProcess.processState() != ProcessState::Stopped && m_coreProcess.processState() != ProcessState::Stopping)
+    m_coreProcess.stop();
+  startCoreWhenStopped();
+
+  // if the two computers haven't found each other in the new roles by then, go back, so a
+  // failed swap never leaves both computers waiting for a server
+  m_roleSwapRole = role;
+  if (m_roleSwapTimer == nullptr) {
+    m_roleSwapTimer = new QTimer(this);
+    m_roleSwapTimer->setSingleShot(true);
+    connect(m_roleSwapTimer, &QTimer::timeout, this, &MainWindow::revertRoleSwap);
+  }
+  m_roleSwapTimer->start(45000);
+}
+
+QString MainWindow::writeSwapConfig(const QString &config)
+{
+  if (config.isEmpty())
+    return {};
+
+  // the settings folder can be read-only for the gui (e.g. ProgramData on Windows), so fall
+  // back to folders the user can always write
+  const QStringList folders = {
+      Settings::settingsPath(), QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), QDir::tempPath()
+  };
+  for (const auto &folder : folders) {
+    if (folder.isEmpty() || !QDir().mkpath(folder))
+      continue;
+    const auto path = QDir(folder).filePath(kSwapConfigName);
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+      continue;
+    const auto bytes = config.toUtf8();
+    const bool written = file.write(bytes) == bytes.size();
+    file.close();
+    if (written && QFile(path).open(QIODevice::ReadOnly))
+      return path;
+    qWarning().noquote() << "role swap: couldn't write" << path;
+  }
+  return {};
+}
+
+void MainWindow::finishRoleSwap()
+{
+  if (m_roleSwapRole.isEmpty())
+    return;
+  qInfo().noquote() << "role swap: done, now the" << m_roleSwapRole;
+  m_roleSwapRole.clear();
+  m_roleSwapTimer->stop();
+}
+
+void MainWindow::revertRoleSwap()
+{
+  if (m_roleSwapRole.isEmpty())
+    return;
+
+  qWarning().noquote() << "role swap: the other computer didn't connect in time, going back to being the"
+                       << (m_roleSwapRole == QStringLiteral("client") ? "server" : "client");
+  // the old server's address is still in the hostname box, and the server keeps its layout
+  if (m_roleSwapRole == QStringLiteral("client"))
+    ui->rbModeServer->setChecked(true);
+  else
+    ui->rbModeClient->setChecked(true);
+  m_roleSwapRole.clear();
+
+  saveSettings();
+  if (m_coreProcess.processState() != ProcessState::Stopped && m_coreProcess.processState() != ProcessState::Stopping)
+    m_coreProcess.stop();
+  startCoreWhenStopped();
+}
+
+void MainWindow::shareTrustAcrossRoles()
+{
+  FingerprintDatabase servers;
+  FingerprintDatabase clients;
+  servers.read(Settings::tlsTrustedServersDb());
+  clients.read(Settings::tlsTrustedClientsDb());
+
+  const auto trustedServers = servers.fingerprints();
+  for (const auto &fingerprint : clients.fingerprints()) {
+    servers.addTrusted(fingerprint);
+  }
+  for (const auto &fingerprint : trustedServers) {
+    clients.addTrusted(fingerprint);
+  }
+
+  if (!servers.write(Settings::tlsTrustedServersDb()) || !clients.write(Settings::tlsTrustedClientsDb())) {
+    qWarning("role swap: couldn't update the trusted fingerprints");
+  }
+}
+
+void MainWindow::startCoreWhenStopped(int attempts)
+{
+  if (m_coreProcess.processState() == ProcessState::Stopped) {
+    startCore();
+    return;
+  }
+  if (attempts <= 0) {
+    qWarning("role swap: the core didn't stop in time, not restarting it");
+    return;
+  }
+  QTimer::singleShot(200, this, [this, attempts] { startCoreWhenStopped(attempts - 1); });
+}
+
+void MainWindow::setupActiveComputerBar()
+{
+  // a strip under the computer name: which computer has the cursor, plus a button per other
+  // computer. the tray menu does the same, but the tray icon can be hidden (e.g. behind the
+  // macOS menu bar notch).
+  m_activeComputerBar = new QWidget(this);
+  auto *layout = new QHBoxLayout(m_activeComputerBar);
+  layout->setContentsMargins(3, 2, 3, 2);
+
+  m_activeComputerIcon = new QLabel(m_activeComputerBar);
+  m_activeComputerLabel = new QLabel(m_activeComputerBar);
+  auto font = m_activeComputerLabel->font();
+  font.setBold(true);
+  m_activeComputerLabel->setFont(font);
+
+  layout->addWidget(m_activeComputerIcon);
+  layout->addWidget(m_activeComputerLabel);
+  layout->addStretch();
+  m_activeComputerButtons = new QHBoxLayout();
+  layout->addLayout(m_activeComputerButtons);
+
+  m_activeComputerBar->hide();
+  if (auto *mainLayout = qobject_cast<QBoxLayout *>(centralWidget()->layout()); mainLayout != nullptr) {
+    mainLayout->insertWidget(1, m_activeComputerBar);
+  }
+}
+
+void MainWindow::updateActiveComputerBar()
+{
+  if (m_activeComputerBar == nullptr)
+    return;
+
+  const bool show = !m_activeComputer.isEmpty() && m_computers.size() >= 2;
+
+  // clear the old buttons
+  while (auto *item = m_activeComputerButtons->takeAt(0)) {
+    if (auto *widget = item->widget())
+      widget->deleteLater();
+    delete item;
+  }
+
+  if (show) {
+    auto describe = [](const QString &name, const QString &platform) {
+      const auto label = platformLabel(platform);
+      return label.isEmpty() ? name : QStringLiteral("%1 (%2)").arg(name, label);
+    };
+
+    for (const auto &entry : std::as_const(m_computers)) {
+      const auto name = entry.section('|', 0, 0);
+      const auto platform = entry.section('|', 1);
+      if (name == m_activeComputer) {
+        const auto ratio = devicePixelRatioF();
+        auto pixmap = QPixmap::fromImage(
+            drawActiveComputerIcon(platform, name, palette().color(QPalette::WindowText), static_cast<int>(18 * ratio))
+        );
+        pixmap.setDevicePixelRatio(ratio);
+        m_activeComputerIcon->setPixmap(pixmap);
+        m_activeComputerLabel->setText(tr("In use: %1").arg(describe(name, platform)));
+        continue;
+      }
+
+      auto *button = new QPushButton(tr("Switch to %1").arg(describe(name, platform)), m_activeComputerBar);
+      connect(button, &QPushButton::clicked, this, [this, name] {
+        qInfo().noquote() << "switch to computer requested from main window:" << name;
+        m_coreProcess.requestSwitchToComputer(name);
+      });
+      m_activeComputerButtons->addWidget(button);
+    }
+  }
+
+  // isHidden, not isVisible: the main window itself may be hidden in the tray
+  if (m_activeComputerBar->isHidden() != show)
+    return;
+
+  m_activeComputerBar->setVisible(show);
+  // the window has a fixed size while the log is collapsed, so grow or shrink it to fit
+  if (!Settings::value(Settings::Gui::LogExpanded).toBool() && isVisible()) {
+    setFixedSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    setMinimumSize(0, 0);
+    adjustSize();
+    setFixedSize(size());
+  }
+}
+
+bool MainWindow::setActiveComputerTrayIcon()
+{
+  if (m_activeComputer.isEmpty() || m_computers.size() < 2) {
+    m_trayIcon->setToolTip(kAppName);
+    return false;
+  }
+
+  QString platform;
+  for (const auto &entry : std::as_const(m_computers)) {
+    if (entry.section('|', 0, 0) == m_activeComputer)
+      platform = entry.section('|', 1);
+  }
+
+  QColor color = Qt::black;
+  if (deskflow::platform::isWindows()) {
+    QSettings settings(
+        QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+        QSettings::NativeFormat
+    );
+    const bool lightTaskbar = settings.value(QStringLiteral("SystemUsesLightTheme"), 0).toBool();
+    color = lightTaskbar ? Qt::black : Qt::white;
+  } else if (!deskflow::platform::isMac()) {
+    color = isDarkMode() ? Qt::white : Qt::black;
+  }
+
+  QIcon icon;
+  for (const int size : {16, 22, 32, 44, 64}) {
+    icon.addPixmap(QPixmap::fromImage(drawActiveComputerIcon(platform, m_activeComputer, color, size)));
+  }
+  // on macOS a mask icon becomes a template image that follows the menu bar's light/dark look
+  icon.setIsMask(deskflow::platform::isMac());
+  m_trayIcon->setIcon(icon);
+
+  const auto label = platformLabel(platform);
+  m_trayIcon->setToolTip(
+      tr("%1 - in use: %2")
+          .arg(kAppName, label.isEmpty() ? m_activeComputer : QStringLiteral("%1 (%2)").arg(m_activeComputer, label))
+  );
+  return true;
 }
 
 void MainWindow::applyConfig()
@@ -742,6 +1125,9 @@ void MainWindow::saveSettings() const
 
 void MainWindow::setTrayIcon()
 {
+  if (setActiveComputerTrayIcon())
+    return;
+
   static const auto fallbackPath = QStringLiteral(":/icons/%1-%2/apps/64/%3");
 
   QString themeIcon = kRevFqdnName;
@@ -1039,6 +1425,9 @@ void MainWindow::coreProcessStateChanged(ProcessState state)
 void MainWindow::coreConnectionStateChanged(ConnectionState state)
 {
   qDebug() << "core connection state changed:" << static_cast<int>(state);
+
+  if (m_roleSwapRole == QStringLiteral("client") && state == ConnectionState::Connected)
+    finishRoleSwap();
 
   updateStatus();
 

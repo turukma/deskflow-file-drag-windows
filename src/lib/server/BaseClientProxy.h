@@ -52,6 +52,39 @@ public:
     return false;
   }
 
+  //! Platform of the computer ("mac", "windows", "linux"), or empty if unknown.
+  virtual std::string getPlatform() const
+  {
+    return {};
+  }
+
+  /*!
+  Tell the client which computer has the cursor. \c computers lists the
+  connected computers as "name|platform" pairs joined by ",".
+  Only clients that speak protocol 1.9 or later do anything with it.
+  */
+  virtual void activeComputerChanged(const std::string &active, const std::string &computers)
+  {
+    (void)active;
+    (void)computers;
+  }
+
+  /*!
+  Give the client what it needs to take over as server: the DirectionMask of its edges
+  that lead to the server, and the server configuration. 1.9+ clients only.
+  */
+  virtual void sendSwapInfo(uint32_t edges, const std::string &config)
+  {
+    (void)edges;
+    (void)config;
+  }
+
+  //! Tell the client its role swap request was accepted. 1.9+ clients only.
+  virtual void roleSwapAccepted()
+  {
+    // do nothing
+  }
+
   //@}
 
   // IComputer

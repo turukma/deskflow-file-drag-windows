@@ -50,6 +50,9 @@ public:
   //! Encodes the argument as base64url and sends it to the core (file-transfer UI actions)
   void sendFileTransferCommand(const QString &command, const QString &args = QString());
 
+  //! Ask the core to move the cursor to \p computer.
+  void requestSwitchToComputer(const QString &computer);
+
   // getters
   Settings::CoreMode mode() const
   {
@@ -98,6 +101,18 @@ Q_SIGNALS:
   void missingKeyboardLayouts(const QString &layouts);
   void fileTransferStatusChanged(const QString &json);
   void fileTransferJobsChanged(const QString &json);
+  /**
+   * The computer that has the cursor changed.
+   * \param active Name of that computer, empty when unknown (e.g. not connected).
+   * \param computers Connected computers as "name|platform" strings.
+   */
+  void activeComputerChanged(const QString &active, const QStringList &computers);
+  /**
+   * The other computer asked to swap roles.
+   * \param role "client": restart as a client of \p data (comma separated hosts);
+   *             "server": restart as the server; \p data is the layout the old server used.
+   */
+  void roleSwapRequested(const QString &role, const QString &data);
 
 private Q_SLOTS:
   void onProcessFinished(int exitCode, QProcess::ExitStatus);
@@ -119,6 +134,7 @@ private:
   QString correctedAddress(const QString &address) const;
   void setupDaemonLogTail(const QString &logPath);
   void checkExistingProcess();
+  void connectCoreIpc();
   static QString makeQuotedArgs(const QString &app, const QStringList &args);
   static QString processModeToString(const Settings::ProcessMode mode);
   static QString processStateToString(const CoreProcess::ProcessState state);
@@ -133,6 +149,7 @@ private:
   QString m_secureSocketVersion;
   std::optional<ProcessMode> m_lastProcessMode = std::nullopt;
   QTimer m_retryTimer;
+  static constexpr int kCoreIpcRetryDelay = 2000; // ms
   deskflow::gui::ipc::CoreIpcClient *m_coreIpcClient = nullptr;
   deskflow::gui::ipc::DaemonIpcClient *m_daemonIpcClient = nullptr;
   FileTail *m_daemonFileTail = nullptr;

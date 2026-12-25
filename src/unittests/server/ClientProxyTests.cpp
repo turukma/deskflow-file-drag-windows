@@ -7,6 +7,7 @@
 #include "ClientProxyTests.h"
 
 #include "../deskflow/MockEventQueue.h"
+#include "base/DirectionTypes.h"
 #include "deskflow/AppUtil.h"
 #include "io/IStream.h"
 #include "server/ClientProxy1_0.h"
@@ -14,6 +15,7 @@
 #include "server/ClientProxy1_6.h"
 #include "server/ClientProxy1_7.h"
 #include "server/ClientProxy1_8.h"
+#include "server/ClientProxy1_9.h"
 
 #include <memory>
 #include <string>
@@ -120,6 +122,9 @@ std::unique_ptr<ClientProxy> makeProxy(int minor, deskflow::IStream *stream, IEv
   case 8:
     proxy = std::make_unique<ClientProxy1_8>("client", stream, server, events);
     break;
+  case 9:
+    proxy = std::make_unique<ClientProxy1_9>("client", stream, server, events);
+    break;
   default:
     break;
   }
@@ -166,6 +171,7 @@ void ClientProxyTests::keyDown_data()
   QTest::newRow("1.6") << 6 << "DKDN" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.7") << 7 << "DKDN" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.8") << 8 << "DKDL" + QByteArray::fromHex("0061 0000 001e 00000002") + "en";
+  QTest::newRow("1.9") << 9 << "DKDL" + QByteArray::fromHex("0061 0000 001e 00000002") + "en";
 }
 
 void ClientProxyTests::keyDown()
@@ -188,6 +194,7 @@ void ClientProxyTests::keyRepeat_data()
   QTest::newRow("1.6") << 6 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e");
   QTest::newRow("1.7") << 7 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e");
   QTest::newRow("1.8") << 8 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e 00000002") + "en";
+  QTest::newRow("1.9") << 9 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e 00000002") + "en";
 }
 
 void ClientProxyTests::keyRepeat()
@@ -210,6 +217,7 @@ void ClientProxyTests::keyUp_data()
   QTest::newRow("1.6") << 6 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.7") << 7 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.8") << 8 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
+  QTest::newRow("1.9") << 9 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
 }
 
 void ClientProxyTests::keyUp()
@@ -219,6 +227,66 @@ void ClientProxyTests::keyUp()
 
   ProxyUnderTest test(minor);
   test.proxy->keyUp(kKey, kMask, kButton);
+  QCOMPARE(test.stream->take(), expected);
+}
+
+void ClientProxyTests::activeComputerChanged_data()
+{
+  QTest::addColumn<int>("minor");
+  QTest::addColumn<QByteArray>("expected");
+
+  // clients older than 1.9 don't know the message, so nothing is sent
+  QTest::newRow("1.8") << 8 << QByteArray();
+  QTest::newRow("1.9") << 9
+                       << "DACT" + QByteArray::fromHex("00000005") + "Barbo" + QByteArray::fromHex("00000015") +
+                              "Mac|mac,Barbo|windows";
+}
+
+void ClientProxyTests::activeComputerChanged()
+{
+  QFETCH(int, minor);
+  QFETCH(QByteArray, expected);
+
+  ProxyUnderTest test(minor);
+  test.proxy->activeComputerChanged("Barbo", "Mac|mac,Barbo|windows");
+  QCOMPARE(test.stream->take(), expected);
+}
+
+void ClientProxyTests::sendSwapInfo_data()
+{
+  QTest::addColumn<int>("minor");
+  QTest::addColumn<QByteArray>("expected");
+
+  QTest::newRow("1.8") << 8 << QByteArray();
+  QTest::newRow("1.9") << 9 << "DSWI" + QByteArray::fromHex("04 00000004") + "conf";
+}
+
+void ClientProxyTests::sendSwapInfo()
+{
+  QFETCH(int, minor);
+  QFETCH(QByteArray, expected);
+
+  ProxyUnderTest test(minor);
+  test.proxy->sendSwapInfo(static_cast<uint32_t>(DirectionMask::RightMask), "conf");
+  QCOMPARE(test.stream->take(), expected);
+}
+
+void ClientProxyTests::roleSwapAccepted_data()
+{
+  QTest::addColumn<int>("minor");
+  QTest::addColumn<QByteArray>("expected");
+
+  QTest::newRow("1.8") << 8 << QByteArray();
+  QTest::newRow("1.9") << 9 << QByteArray("DSGO");
+}
+
+void ClientProxyTests::roleSwapAccepted()
+{
+  QFETCH(int, minor);
+  QFETCH(QByteArray, expected);
+
+  ProxyUnderTest test(minor);
+  test.proxy->roleSwapAccepted();
   QCOMPARE(test.stream->take(), expected);
 }
 

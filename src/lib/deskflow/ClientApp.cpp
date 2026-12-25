@@ -8,6 +8,7 @@
 
 #include "deskflow/ClientApp.h"
 
+#include "arch/Arch.h"
 #include "base/Event.h"
 #include "base/IEventQueue.h"
 #include "base/Log.h"
@@ -15,6 +16,7 @@
 #include "common/ExitCodes.h"
 #include "common/PlatformInfo.h"
 #include "common/Settings.h"
+#include "deskflow/ActiveComputer.h"
 #include "deskflow/Computer.h"
 #include "deskflow/DisplayException.h"
 #include "deskflow/ipc/CoreIpc.h"
@@ -40,6 +42,8 @@
 #if defined(Q_OS_MACOS)
 #include "platform/OSXComputer.h"
 #endif
+
+#include <QNetworkInterface>
 
 #include <memory>
 
@@ -225,9 +229,73 @@ void ClientApp::handleClientDisconnected()
   m_retryCount = 0;
   LOG_DEBUG("disconnected from server");
   ipcSendConnectionState(deskflow::core::ConnectionState::Disconnected);
+  ipcSendActiveComputer({}, {});
+  m_edgePushDetector.reset();
   if (!m_suspended) {
     scheduleClientRestart(retryTime());
   }
+}
+
+void ClientApp::startEdgePushDetector()
+{
+  m_edgePushDetector.reset();
+  if (m_client == nullptr) {
+    return;
+  }
+
+  // the detector calls back from its own thread; hand over to the event thread
+  auto *events = getEvents();
+  m_edgePushDetector = deskflow::EdgePushDetector::create(
+      m_client->swapEdges(),
+      [events] { events->addEvent(Event(EventTypes::AppRoleSwapRequest, events->getSystemTarget())); },
+      [events] {
+        // an empty name asks the server to take the cursor back
+        events->addEvent(Event(
+            EventTypes::AppSwitchToComputerRequest, events->getSystemTarget(), new deskflow::SwitchRequestInfo({})
+        ));
+      }
+  );
+}
+
+void ClientApp::requestRoleSwap()
+{
+  if (m_client == nullptr) {
+    return;
+  }
+
+  // the server will connect back to us as a client, so tell it where we are. addresses on the
+  // same network as the server go first: others (vpn, virtual machine adapters) may not be
+  // reachable from it, and each one it tries costs a connection timeout.
+  // the address we're actually connected to: the configured one may be a host name
+  QHostAddress server(QString::fromStdString(getCurrentServerAddress().getHostname()));
+  if (server.isNull() && getCurrentServerAddress().isValid()) {
+    server = QHostAddress(QString::fromStdString(ARCH->addrToString(getCurrentServerAddress().getAddress())));
+  }
+  QStringList sameNetwork;
+  QStringList others;
+  for (const auto &interface : QNetworkInterface::allInterfaces()) {
+    if (!interface.flags().testFlag(QNetworkInterface::IsUp) ||
+        interface.flags().testFlag(QNetworkInterface::IsLoopBack)) {
+      continue;
+    }
+    for (const auto &entry : interface.addressEntries()) {
+      const auto &address = entry.ip();
+      if (address.protocol() != QAbstractSocket::IPv4Protocol || address.isLinkLocal()) {
+        continue;
+      }
+      if (!server.isNull() && server.isInSubnet(address, entry.prefixLength())) {
+        sameNetwork.append(address.toString());
+      } else {
+        others.append(address.toString());
+      }
+    }
+  }
+  const QStringList hosts = sameNetwork + others;
+  if (hosts.isEmpty()) {
+    LOG_WARN("can't swap roles, no network address found");
+    return;
+  }
+  m_client->requestRoleSwap(hosts.join(',').toStdString());
 }
 
 Client *ClientApp::openClient(const std::string &name, const NetworkAddress &address, deskflow::Computer *computer)
@@ -246,6 +314,9 @@ Client *ClientApp::openClient(const std::string &name, const NetworkAddress &add
     });
     getEvents()->addHandler(EventTypes::ClientDisconnected, client->getEventTarget(), [this](const auto &) {
       handleClientDisconnected();
+    });
+    getEvents()->addHandler(EventTypes::ClientSwapInfoReceived, client->getEventTarget(), [this](const auto &) {
+      startEdgePushDetector();
     });
 
   } catch (std::bad_alloc &ba) {
@@ -267,6 +338,8 @@ void ClientApp::closeClient(Client *client)
   getEvents()->removeHandler(ClientConnectionFailed, target);
   getEvents()->removeHandler(ClientConnectionRefused, target);
   getEvents()->removeHandler(ClientDisconnected, target);
+  getEvents()->removeHandler(ClientSwapInfoReceived, target);
+  m_edgePushDetector.reset();
   delete client;
 }
 
@@ -325,12 +398,31 @@ int ClientApp::mainLoop()
   // start client, etc
   startNode();
 
+  // a switch requested from the gui (tray menu) via core ipc; forwarded to the server
+  getEvents()->addHandler(
+      EventTypes::AppSwitchToComputerRequest, getEvents()->getSystemTarget(),
+      [this](const auto &e) {
+        const auto *info = dynamic_cast<const deskflow::SwitchRequestInfo *>(e.getDataObject());
+        if (info != nullptr && m_client != nullptr) {
+          m_client->requestSwitchToComputer(info->m_computer);
+        }
+      }
+  );
+
+  // the user's own mouse was pushed toward the server (from the edge push detector)
+  getEvents()->addHandler(EventTypes::AppRoleSwapRequest, getEvents()->getSystemTarget(), [this](const auto &) {
+    requestRoleSwap();
+  });
+
   // run event loop.  if startClient() failed we're supposed to retry
   // later.  the timer installed by startClient() will take care of
   // that.
   int exitCode = getEvents()->loop();
 
   // close down
+  getEvents()->removeHandler(EventTypes::AppRoleSwapRequest, getEvents()->getSystemTarget());
+  m_edgePushDetector.reset();
+  getEvents()->removeHandler(EventTypes::AppSwitchToComputerRequest, getEvents()->getSystemTarget());
   LOG_DEBUG("stopping client");
   stopClient();
   LOG_INFO("stopped client");
