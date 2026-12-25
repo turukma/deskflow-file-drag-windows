@@ -56,7 +56,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
       ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE
     )
     execute_process(
-      COMMAND ${GIT_EXECUTABLE} describe --long --match v* --always
+      # Release tags such as v1.27.0.10-file-transfer.2 are not numeric versions;
+      # keep deriving the build number from the upstream v1.27.0 history.
+      COMMAND ${GIT_EXECUTABLE} describe --long --match v* --exclude=*-* --always
       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
       OUTPUT_VARIABLE GITREV
       ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE
