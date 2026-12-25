@@ -384,7 +384,7 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
   }
 
   if (m_mode == Settings::CoreMode::None) {
-    qCritical("not starting core process, no core mode set");
+    qInfo("not starting core process, no core mode selected yet");
     return;
   }
 

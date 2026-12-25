@@ -286,11 +286,11 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::fileTransferStatusChanged, this, &MainWindow::handleFileTransferStatus);
   connect(&m_coreProcess, &CoreProcess::fileTransferJobsChanged, this, &MainWindow::handleFileTransferJobs);
 
-  if (Settings::value(Settings::Gui::AutoStartCore).toBool()) {
-    connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStopCore, &QAction::trigger, Qt::UniqueConnection);
-  } else {
-    connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger, Qt::UniqueConnection);
-  }
+  // The core is not running yet while connectSlots() constructs the window. The state
+  // change handler rewires this button to Stop only after CoreProcess actually starts;
+  // an auto-start that is skipped (no mode / no server address yet) must leave Start
+  // available instead of wiring the button to a no-op Stop action.
+  connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger, Qt::UniqueConnection);
 
   connect(ui->btnRestartCore, &QPushButton::clicked, this, &MainWindow::resetCore);
 
@@ -658,6 +658,8 @@ void MainWindow::open()
   }
 
   if (Settings::value(Settings::Gui::AutoStartCore).toBool()) {
+    if (m_coreProcess.mode() == CoreMode::None)
+      return;
     if (ui->rbModeClient->isChecked() && ui->lineHostname->text().isEmpty())
       return;
     startCore();

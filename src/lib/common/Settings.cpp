@@ -8,6 +8,7 @@
 
 #include "LogLevel.h"
 #include "NetworkProtocol.h"
+#include "PortableSettingsImport.h"
 #include "UrlConstants.h"
 #include "common/KeyboardModifier.h"
 
@@ -73,8 +74,15 @@ Settings::Settings(QObject *parent) : QObject(parent), m_settingsWatcher{new QFi
 #ifdef Q_OS_WIN
   const auto portableFile = portableSettingsFile();
   qDebug().noquote() << "checking for portable settings file at:" << portableFile;
-  if (QFile(portableFile).exists())
+  if (QFile(portableFile).exists()) {
+    QString importedFrom;
+    if (deskflow::importLegacyPortableSettingsIfPristine(
+            portableFile, deskflow::defaultLegacyPortableSettingsRoots(), &importedFrom
+        )) {
+      qInfo().noquote() << "imported previous portable settings from:" << importedFrom;
+    }
     fileToLoad = portableFile;
+  }
 #else
   if (const auto xdgConfigHome = qEnvironmentVariable("XDG_CONFIG_HOME"); !xdgConfigHome.isEmpty())
     fileToLoad = QStringLiteral("%1/%2/%2.conf").arg(xdgConfigHome, kAppName);

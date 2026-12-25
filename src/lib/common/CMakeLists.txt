@@ -26,6 +26,8 @@ add_library(common STATIC
   LogLevel.h
   NetworkProtocol.h
   PlatformInfo.h
+  PortableSettingsImport.cpp
+  PortableSettingsImport.h
   Settings.h
   Settings.cpp
   QSettingsProxy.cpp
