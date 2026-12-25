@@ -698,6 +698,8 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     Q_EMIT activeComputerChanged(active, list.isEmpty() ? QStringList() : list.split(','));
   } else if (command == "cursorLock") {
     Q_EMIT cursorLockChanged(args == QStringLiteral("1"));
+  } else if (command == "cursorLockBlocked") {
+    Q_EMIT cursorLockBlocked();
   } else if (command == "roleSwap") {
     // "client;<hosts>" or "server;<base64 server config>"
     const auto separator = args.indexOf(';');

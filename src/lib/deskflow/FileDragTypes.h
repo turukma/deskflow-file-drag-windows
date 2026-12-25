@@ -51,6 +51,8 @@ enum Capability : uint32_t
   kCapRoleSwap = 1u << 5,
   /// Can show the other side's Scroll Lock warning (DSLK) in its GUI.
   kCapCursorLock = 1u << 6,
+  /// Can show the playful "Scroll Lock is holding the cursor" bubble (DSBB).
+  kCapCursorBubble = 1u << 7,
 };
 
 //! Bits that must be negotiated in addition to the original 1.9 capability bits
@@ -79,6 +81,12 @@ constexpr bool roleSwapAvailable(uint32_t localCaps, uint32_t peerCaps)
 constexpr bool cursorLockAvailable(uint32_t localCaps, uint32_t peerCaps)
 {
   return (localCaps & kCapCursorLock) != 0 && (peerCaps & kCapCursorLock) != 0;
+}
+
+//! True when both peers can exchange the block-attempt bubble (DSBB)
+constexpr bool cursorBubbleAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapCursorBubble) != 0 && (peerCaps & kCapCursorBubble) != 0;
 }
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps

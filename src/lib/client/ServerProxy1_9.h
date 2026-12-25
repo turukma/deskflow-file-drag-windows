@@ -43,6 +43,7 @@ private:
 
   //! Read a DSLK message and pass the lock state on to the GUI.
   void cursorLock();
+  void cursorLockBlocked();
 
   //! Read a DSWI message and pass it on to the client.
   void swapInfo();

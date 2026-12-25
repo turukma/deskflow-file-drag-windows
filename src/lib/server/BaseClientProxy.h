@@ -75,6 +75,11 @@ public:
     (void)locked;
   }
 
+  //! Tell the active client to show the playful Scroll Lock bubble (1.9+).
+  virtual void cursorLockBlocked()
+  {
+  }
+
   /*!
   Give the client what it needs to take over as server: the DirectionMask of its edges
   that lead to the server, and the server configuration. 1.9+ clients only.

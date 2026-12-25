@@ -224,6 +224,8 @@ public:
   void notifyActiveComputer() const;
   //! Tell the gui and every 1.9+ client whether Scroll Lock currently blocks switching.
   void notifyCursorLockChanged() const;
+  //! Tell the active computer's GUI that an edge crossing was just blocked by Scroll Lock.
+  void notifyCursorLockBlocked();
 
   //! Send \p client what it needs to take over as server (1.9+ clients).
   void sendSwapInfo(BaseClientProxy *client) const;
@@ -470,6 +472,7 @@ private:
   // a role swap the client has been told about: once that client disconnects (it's
   // restarting as the server), this computer restarts as its client
   Stopwatch m_roleSwapTimer;
+  Stopwatch m_cursorLockBubbleTimer;
   bool m_roleSwapPending = false;
   std::string m_roleSwapClient;
   std::string m_roleSwapHosts;

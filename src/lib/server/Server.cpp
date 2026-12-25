@@ -536,6 +536,19 @@ void Server::notifyCursorLockChanged() const
   }
 }
 
+void Server::notifyCursorLockBlocked()
+{
+  if (m_cursorLockBubbleTimer.getTime() < 1.8) {
+    return;
+  }
+  m_cursorLockBubbleTimer.reset();
+  if (m_active == m_primaryClient) {
+    ipcSendToClient(QStringLiteral("cursorLockBlocked"));
+  } else if (m_active != nullptr) {
+    m_active->cursorLockBlocked();
+  }
+}
+
 std::string Server::getName(const BaseClientProxy *client) const
 {
   std::string name = m_config->getCanonicalName(client->getName());
@@ -1078,6 +1091,9 @@ bool Server::isSwitchOkay(
     } else {
       fileDragExplainLock(newComputer);
       LOG_VERBOSE("locked to computer");
+      if (m_lockedToComputer) {
+        notifyCursorLockBlocked();
+      }
       preventSwitch = true;
       stopSwitch();
     }
@@ -2350,6 +2366,7 @@ uint32_t Server::fileDragLocalCapabilities() const
   if (Settings::inputSwitchAvailable()) {
     caps |= deskflow::filedrag::kCapRoleSwap;
     caps |= deskflow::filedrag::kCapCursorLock;
+    caps |= deskflow::filedrag::kCapCursorBubble;
   }
   return caps;
 }

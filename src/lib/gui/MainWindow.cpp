@@ -27,6 +27,7 @@
 #include "common/VersionInfo.h"
 #include "gui/FileTransferCenter.h"
 #include "gui/Messages.h"
+#include "gui/ScrollLockBubble.h"
 #include "gui/TlsUtility.h"
 #include "gui/core/CoreProcess.h"
 #include "gui/ipc/DaemonIpcClient.h"
@@ -102,6 +103,8 @@ MainWindow::MainWindow()
   setupActiveComputerBar();
   setupInputSwitchBar();
   setupCursorLockBanner();
+  m_cursorLockBubble = new ScrollLockBubble();
+  connect(this, &QObject::destroyed, m_cursorLockBubble, &QObject::deleteLater);
 
   setWindowIcon(QIcon::fromTheme(kRevFqdnName));
 
@@ -320,6 +323,7 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::connectedClientsChanged, this, &MainWindow::serverClientsChanged);
   connect(&m_coreProcess, &CoreProcess::activeComputerChanged, this, &MainWindow::handleActiveComputerChanged);
   connect(&m_coreProcess, &CoreProcess::cursorLockChanged, this, &MainWindow::handleCursorLockChanged);
+  connect(&m_coreProcess, &CoreProcess::cursorLockBlocked, this, &MainWindow::showCursorLockBubble);
   connect(&m_coreProcess, &CoreProcess::roleSwapRequested, this, &MainWindow::handleRoleSwap);
   connect(&m_coreProcess, &CoreProcess::unrecognisedClient, this, &MainWindow::handleUnrecognisedClient);
   connect(&m_coreProcess, &CoreProcess::connectionRefused, this, &MainWindow::handleConnectionRefused);
@@ -1254,6 +1258,9 @@ void MainWindow::handleCursorLockChanged(bool locked)
   if (m_cursorLockBanner != nullptr) {
     m_cursorLockBanner->setVisible(locked);
   }
+  if (!locked && m_cursorLockBubble != nullptr) {
+    m_cursorLockBubble->hide();
+  }
   if (locked && !wasLocked && m_trayIcon != nullptr) {
     m_trayIcon->showMessage(
         QStringLiteral("Переход курсора заблокирован"),
@@ -1267,6 +1274,13 @@ void MainWindow::handleCursorLockChanged(bool locked)
     setMinimumSize(0, 0);
     adjustSize();
     setFixedSize(size());
+  }
+}
+
+void MainWindow::showCursorLockBubble()
+{
+  if (m_cursorLocked && m_cursorLockBubble != nullptr) {
+    m_cursorLockBubble->popNearCursor();
   }
 }
 

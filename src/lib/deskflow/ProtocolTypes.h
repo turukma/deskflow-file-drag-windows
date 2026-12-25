@@ -1561,6 +1561,20 @@ extern const char *const kMsgDSwapInvite;
  */
 extern const char *const kMsgDCursorLock;
 
+/**
+ * @brief The user tried to leave the active screen while Scroll Lock holds the cursor.
+ *
+ * **Message Code**: `"DSBB"`
+ * **Direction**: Server → Client
+ * **Format**: `"DSBB"`
+ *
+ * Sent (throttled) only to the client that currently has the cursor, so its
+ * GUI can pop a playful bubble next to the pointer. Requires kCapCursorBubble.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDCursorBubble;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

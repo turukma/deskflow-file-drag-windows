@@ -186,6 +186,7 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
 {
   const bool roleSwapSupported = roleSwapAvailable(m_localCaps, m_peerCaps);
   const bool cursorLockSupported = cursorLockAvailable(m_localCaps, m_peerCaps);
+  const bool cursorBubbleSupported = cursorBubbleAvailable(m_localCaps, m_peerCaps);
   if (memcmp(code, kMsgDActiveComputer, 4) == 0) {
     if (!roleSwapSupported) {
       return true;
@@ -205,6 +206,13 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
       return true;
     }
     cursorLock();
+    return true;
+  }
+  if (memcmp(code, kMsgDCursorBubble, 4) == 0) {
+    if (!cursorBubbleSupported) {
+      return true;
+    }
+    cursorLockBlocked();
     return true;
   }
   if (memcmp(code, kMsgDSwapGo, 4) == 0) {
@@ -250,4 +258,10 @@ void ServerProxy1_9::cursorLock()
   ProtocolUtil::readf(getStream(), kMsgDCursorLock + 4, &locked);
   LOG_DEBUG("recv cursor lock: %s", locked != 0 ? "locked" : "unlocked");
   getClient()->cursorLockChanged(locked != 0);
+}
+
+void ServerProxy1_9::cursorLockBlocked()
+{
+  LOG_DEBUG("recv Scroll Lock block bubble");
+  getClient()->cursorLockBlocked();
 }

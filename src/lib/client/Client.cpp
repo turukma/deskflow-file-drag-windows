@@ -832,6 +832,7 @@ uint32_t Client::fileDragCapabilities() const
   if (Settings::inputSwitchAvailable()) {
     caps |= kCapRoleSwap;
     caps |= kCapCursorLock;
+    caps |= kCapCursorBubble;
   }
   return caps;
 }
@@ -1115,6 +1116,11 @@ void Client::activeComputerChanged(const std::string &active, const std::string 
 void Client::cursorLockChanged(bool locked) const
 {
   ipcSendToClient(QStringLiteral("cursorLock"), locked ? QStringLiteral("1") : QStringLiteral("0"));
+}
+
+void Client::cursorLockBlocked() const
+{
+  ipcSendToClient(QStringLiteral("cursorLockBlocked"));
 }
 
 void Client::swapInfoReceived(uint32_t edges, const std::string &config)

@@ -108,6 +108,15 @@ void ClientProxy1_9::cursorLockChanged(bool locked)
   ProtocolUtil::writef(getStream(), kMsgDCursorLock, static_cast<uint8_t>(locked ? 1 : 0));
 }
 
+void ClientProxy1_9::cursorLockBlocked()
+{
+  if (!m_sentCaps || !cursorBubbleAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
+  LOG_DEBUG("send Scroll Lock block bubble to \"%s\"", getName().c_str());
+  ProtocolUtil::writef(getStream(), kMsgDCursorBubble);
+}
+
 void ClientProxy1_9::sendSwapInfo(uint32_t edges, const std::string &config)
 {
   if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {

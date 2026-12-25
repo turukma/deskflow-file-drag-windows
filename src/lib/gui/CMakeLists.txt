@@ -32,6 +32,8 @@ add_library(${target} STATIC
   MainWindow.ui
   Messages.cpp
   Messages.h
+  ScrollLockBubble.cpp
+  ScrollLockBubble.h
   StyleUtils.h
   TlsUtility.cpp
   TlsUtility.h
