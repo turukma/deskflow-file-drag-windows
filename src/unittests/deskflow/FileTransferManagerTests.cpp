@@ -124,7 +124,14 @@ bool setClipboardDropForTest(const std::vector<fs::path> &paths)
   header->fWide = TRUE;
   memcpy(reinterpret_cast<BYTE *>(header) + sizeof(DROPFILES), names.data(), names.size() * sizeof(wchar_t));
   GlobalUnlock(memory);
-  if (!OpenClipboard(nullptr)) {
+  bool opened = false;
+  for (int attempt = 0; attempt < 20 && !opened; ++attempt) {
+    opened = OpenClipboard(nullptr) != 0;
+    if (!opened) {
+      Sleep(10);
+    }
+  }
+  if (!opened) {
     GlobalFree(memory);
     return false;
   }
@@ -144,7 +151,17 @@ bool setClipboardDropForTest(const std::vector<fs::path> &paths)
 std::vector<fs::path> clipboardDropForTest()
 {
   std::vector<fs::path> result;
-  if (!IsClipboardFormatAvailable(CF_HDROP) || !OpenClipboard(nullptr)) {
+  if (!IsClipboardFormatAvailable(CF_HDROP)) {
+    return result;
+  }
+  bool opened = false;
+  for (int attempt = 0; attempt < 20 && !opened; ++attempt) {
+    opened = OpenClipboard(nullptr) != 0;
+    if (!opened) {
+      Sleep(10);
+    }
+  }
+  if (!opened) {
     return result;
   }
   const HDROP drop = static_cast<HDROP>(GetClipboardData(CF_HDROP));

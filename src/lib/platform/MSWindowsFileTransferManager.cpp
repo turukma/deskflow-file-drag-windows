@@ -171,6 +171,17 @@ bool putClipboardBytes(UINT format, const void *bytes, size_t size)
   return true;
 }
 
+bool openClipboardWithRetry(HWND owner)
+{
+  for (int attempt = 0; attempt < 20; ++attempt) {
+    if (OpenClipboard(owner)) {
+      return true;
+    }
+    Sleep(10);
+  }
+  return false;
+}
+
 //! Put a complete local file list on the clipboard. Only called for finished staging items.
 bool publishClipboardDrop(HWND window, const std::vector<fs::path> &paths)
 {
@@ -202,7 +213,7 @@ bool publishClipboardDrop(HWND window, const std::vector<fs::path> &paths)
   memcpy(reinterpret_cast<BYTE *>(header) + sizeof(DROPFILES), names.data(), names.size() * sizeof(wchar_t));
   GlobalUnlock(memory);
 
-  if (!OpenClipboard(window)) {
+  if (!openClipboardWithRetry(window)) {
     GlobalFree(memory);
     return false;
   }
@@ -233,7 +244,7 @@ std::vector<fs::path> readClipboardDropFiles()
   if (!IsClipboardFormatAvailable(CF_HDROP)) {
     return result;
   }
-  if (!OpenClipboard(nullptr)) {
+  if (!openClipboardWithRetry(nullptr)) {
     return result;
   }
   if (HANDLE handle = GetClipboardData(CF_HDROP); handle != nullptr) {
