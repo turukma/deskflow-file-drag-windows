@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QStatusBar>
+#include <QStringList>
 
 #include "common/Enums.h"
 
@@ -31,10 +32,13 @@ public:
   void setSecurityLevel(const QString &securityLevel);
   void setBtnFingerprintVisible(bool visible);
   void updateFound(const QString &version);
+  //! Update the compact file-drag status next to the security icon.
+  void setFileTransferStatus(const QString &json);
 
 Q_SIGNALS:
   void requestShowMyFingerprints();
   void requestUpdateVersion();
+  void requestShowFileTransferCenter();
 
 protected:
   void changeEvent(QEvent *e) override;
@@ -42,10 +46,15 @@ protected:
 private:
   void updateText();
   void updateTimerLabel();
+  void updateFileTransferButton();
   QPushButton *m_btnFingerprint = nullptr;
   QLabel *m_lblSecurityIcon = nullptr;
+  QPushButton *m_btnFileTransfer = nullptr;
   QLabel *m_lblStatus = nullptr;
   QPushButton *m_btnUpdate = nullptr;
+  bool m_fileTransferEnabled = false;
+  bool m_fileTransferAvailable = false;
+  QStringList m_fileTransferAvailablePeers;
   bool m_encrypted = false;
   QString m_securityLevel;
   int m_connectionInterval = -1;

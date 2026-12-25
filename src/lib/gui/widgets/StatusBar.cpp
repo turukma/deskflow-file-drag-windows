@@ -7,8 +7,12 @@
 #include "StatusBar.h"
 #include "common/Constants.h"
 #include "common/Settings.h"
+#include "deskflow/FileDragTypes.h"
 
 #include <QEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
@@ -17,6 +21,7 @@ StatusBar::StatusBar(QWidget *parent)
     : QStatusBar{parent},
       m_btnFingerprint{new QPushButton(this)},
       m_lblSecurityIcon{new QLabel(this)},
+      m_btnFileTransfer{new QPushButton(this)},
       m_lblStatus{new QLabel(this)},
       m_btnUpdate{new QPushButton(this)},
       m_retryTimer{new QTimer(this)}
@@ -37,8 +42,17 @@ StatusBar::StatusBar(QWidget *parent)
   m_lblSecurityIcon->setScaledContents(true);
   insertPermanentWidget(1, m_lblSecurityIcon);
 
+  m_btnFileTransfer->setObjectName(QStringLiteral("fileTransferStatus"));
+  m_btnFileTransfer->setFlat(true);
+  m_btnFileTransfer->setIcon(QIcon::fromTheme(QStringLiteral("mail-attachment")));
+  m_btnFileTransfer->setIconSize(iconSize);
+  m_btnFileTransfer->setCursor(Qt::PointingHandCursor);
+  insertPermanentWidget(2, m_btnFileTransfer);
+  connect(m_btnFileTransfer, &QPushButton::clicked, this, &StatusBar::requestShowFileTransferCenter);
+  updateFileTransferButton();
+
   m_lblStatus->setText(tr("%1 is not running").arg(kAppName));
-  insertPermanentWidget(2, m_lblStatus, 1);
+  insertPermanentWidget(3, m_lblStatus, 1);
 
   m_btnUpdate->setVisible(false);
   m_btnUpdate->setFlat(true);
@@ -46,7 +60,7 @@ StatusBar::StatusBar(QWidget *parent)
   m_btnUpdate->setIcon(QIcon::fromTheme(QStringLiteral("software-updates-release")));
   m_btnUpdate->setFixedHeight(btnHeight);
   m_btnUpdate->setIconSize(iconSize);
-  insertPermanentWidget(3, m_btnUpdate);
+  insertPermanentWidget(4, m_btnUpdate);
   connect(m_btnUpdate, &QPushButton::clicked, this, &StatusBar::requestUpdateVersion);
 
   m_retryTimer->setInterval(1000);
@@ -158,6 +172,40 @@ bool StatusBar::securityIconVisible() const
   return m_lblSecurityIcon->isVisible();
 }
 
+void StatusBar::setFileTransferStatus(const QString &json)
+{
+  m_fileTransferEnabled = false;
+  m_fileTransferAvailable = false;
+  m_fileTransferAvailablePeers.clear();
+
+  if (!json.isEmpty()) {
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(json.toUtf8(), &error);
+    if (error.error == QJsonParseError::NoError && document.isObject()) {
+      const auto object = document.object();
+      if (object.value(QStringLiteral("v")).toInt() == 1) {
+        const auto caps = static_cast<uint32_t>(object.value(QStringLiteral("localCaps")).toInteger());
+        using namespace deskflow::filedrag;
+        m_fileTransferEnabled = (caps & (kCapSource | kCapDestination)) == (kCapSource | kCapDestination);
+        if (m_fileTransferEnabled) {
+          for (const auto &value : object.value(QStringLiteral("peers")).toArray()) {
+            const auto peer = value.toObject();
+            if (peer.value(QStringLiteral("canSendToPeer")).toBool() &&
+                peer.value(QStringLiteral("canReceiveFromPeer")).toBool()) {
+              m_fileTransferAvailable = true;
+              const auto name = peer.value(QStringLiteral("name")).toString();
+              if (!name.isEmpty() && !m_fileTransferAvailablePeers.contains(name)) {
+                m_fileTransferAvailablePeers.append(name);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  updateFileTransferButton();
+}
+
 void StatusBar::setBtnFingerprintVisible(bool visible)
 {
   m_btnFingerprint->setVisible(visible);
@@ -181,6 +229,34 @@ void StatusBar::updateText()
   m_btnFingerprint->setToolTip(tr("View local fingerprint"));
   m_btnUpdate->setText(tr("Update available"));
   setSecurityLevel(m_securityLevel);
+  updateFileTransferButton();
+}
+
+void StatusBar::updateFileTransferButton()
+{
+  QString text;
+  QString toolTip;
+  if (!m_fileTransferEnabled) {
+    text = QStringLiteral("Перетаскивание файлов: выключено");
+    toolTip = QStringLiteral(
+        "Обычное перетаскивание файлов сейчас выключено. Нажмите, чтобы открыть окно «Передача файлов»."
+    );
+  } else if (m_fileTransferAvailable) {
+    text = QStringLiteral("Перетаскивание файлов: включено · доступно");
+    const auto peers = m_fileTransferAvailablePeers.isEmpty() ? QStringLiteral("подключённым ПК")
+                                                              : m_fileTransferAvailablePeers.join(QStringLiteral(", "));
+    toolTip = QStringLiteral("Перетаскивание файлов доступно с: %1. Нажмите, чтобы открыть окно «Передача файлов».")
+                  .arg(peers);
+  } else {
+    text = QStringLiteral("Перетаскивание файлов: включено · недоступно");
+    toolTip = QStringLiteral(
+        "Перетаскивание файлов включено, но совместимого подключённого ПК сейчас нет. "
+        "Нажмите, чтобы открыть окно «Передача файлов»."
+    );
+  }
+  m_btnFileTransfer->setText(text);
+  m_btnFileTransfer->setToolTip(toolTip);
+  m_btnFileTransfer->setAccessibleName(text);
 }
 
 void StatusBar::updateTimerLabel()

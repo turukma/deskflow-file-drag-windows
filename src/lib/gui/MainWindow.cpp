@@ -356,6 +356,7 @@ void MainWindow::connectSlots()
 
   connect(m_statusBar, &StatusBar::requestShowMyFingerprints, this, &MainWindow::showMyFingerprint);
   connect(m_statusBar, &StatusBar::requestUpdateVersion, this, &MainWindow::openGetNewVersionUrl);
+  connect(m_statusBar, &StatusBar::requestShowFileTransferCenter, this, &MainWindow::showFileTransferCenter);
   connect(&m_versionChecker, &VersionChecker::updateFound, m_statusBar, &StatusBar::updateFound);
 
   connect(m_guiDupeChecker, &QLocalServer::newConnection, this, &MainWindow::showAndActivate);
@@ -1551,6 +1552,9 @@ void MainWindow::handleFileTransferStatus(const QString &json)
   if (m_fileTransferCenter != nullptr) {
     m_fileTransferCenter->setStatusJson(json);
   }
+  if (m_coreProcess.processState() == ProcessState::Started) {
+    m_statusBar->setFileTransferStatus(json);
+  }
 }
 
 void MainWindow::handleFileTransferJobs(const QString &json)
@@ -1642,6 +1646,7 @@ void MainWindow::updateStatus()
     ui->btnEditName->setVisible(process == Stopped);
   }
   m_statusBar->setStatus(connection, process, isServer);
+  m_statusBar->setFileTransferStatus(process == Started ? m_fileTransferStatusJson : QString());
 }
 
 void MainWindow::coreProcessStateChanged(ProcessState state)
