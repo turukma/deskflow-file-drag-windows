@@ -158,6 +158,7 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
     LOG_INFO("default computer lock is on, locking cursor to computer");
     m_lockedToComputer = true;
   }
+  notifyCursorLockChanged();
 }
 
 Server::~Server()
@@ -521,6 +522,16 @@ void Server::notifyActiveComputer() const
     if (client != m_primaryClient &&
         deskflow::filedrag::roleSwapAvailable(fileDragLocalCapabilities(), client->fileDragPeerCapabilities())) {
       client->activeComputerChanged(active, computers);
+    }
+  }
+}
+
+void Server::notifyCursorLockChanged() const
+{
+  ipcSendCursorLock(m_lockedToComputer);
+  for (const auto &[name, client] : m_clients) {
+    if (client != nullptr && client != m_primaryClient) {
+      client->cursorLockChanged(m_lockedToComputer);
     }
   }
 }
@@ -1654,6 +1665,7 @@ void Server::handleLockCursorToComputerEvent(const Event &event)
   if (newState != m_lockedToComputer) {
     m_lockedToComputer = newState;
     LOG_INFO("cursor %s current computer", m_lockedToComputer ? "locked to" : "unlocked from");
+    notifyCursorLockChanged();
 
     m_primaryClient->reconfigure(getActivePrimarySides());
     if (!isLockedToComputerServer()) {

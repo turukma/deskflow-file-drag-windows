@@ -40,6 +40,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocalServer>
@@ -55,7 +56,9 @@
 #include <QScreen>
 #include <QScrollBar>
 #include <QStandardPaths>
+#include <QStyle>
 #include <QTimer>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <memory>
@@ -98,6 +101,7 @@ MainWindow::MainWindow()
   ui->setupUi(this);
   setupActiveComputerBar();
   setupInputSwitchBar();
+  setupCursorLockBanner();
 
   setWindowIcon(QIcon::fromTheme(kRevFqdnName));
 
@@ -315,6 +319,7 @@ void MainWindow::connectSlots()
 
   connect(&m_coreProcess, &CoreProcess::connectedClientsChanged, this, &MainWindow::serverClientsChanged);
   connect(&m_coreProcess, &CoreProcess::activeComputerChanged, this, &MainWindow::handleActiveComputerChanged);
+  connect(&m_coreProcess, &CoreProcess::cursorLockChanged, this, &MainWindow::handleCursorLockChanged);
   connect(&m_coreProcess, &CoreProcess::roleSwapRequested, this, &MainWindow::handleRoleSwap);
   connect(&m_coreProcess, &CoreProcess::unrecognisedClient, this, &MainWindow::handleUnrecognisedClient);
   connect(&m_coreProcess, &CoreProcess::connectionRefused, this, &MainWindow::handleConnectionRefused);
@@ -1205,10 +1210,72 @@ void MainWindow::updateInputSwitchBar()
   m_roleSwitchButton->setText(m_actionTakeControl->text());
 }
 
+void MainWindow::setupCursorLockBanner()
+{
+  m_cursorLockBanner = new QFrame(this);
+  m_cursorLockBanner->setObjectName(QStringLiteral("cursorLockBanner"));
+  m_cursorLockBanner->setStyleSheet(QStringLiteral(
+      "QFrame#cursorLockBanner { background-color: #7a3f00; border: 2px solid #ffb74d; border-radius: 6px; }"
+      "QLabel#cursorLockTitle { color: #ffffff; font-size: 14px; font-weight: 600; }"
+      "QLabel#cursorLockHint { color: #ffe0b2; }"
+  ));
+
+  auto *layout = new QHBoxLayout(m_cursorLockBanner);
+  layout->setContentsMargins(10, 6, 10, 6);
+  layout->setSpacing(10);
+
+  auto *iconLabel = new QLabel(m_cursorLockBanner);
+  iconLabel->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(28, 28));
+  layout->addWidget(iconLabel);
+
+  auto *textLayout = new QVBoxLayout();
+  textLayout->setSpacing(1);
+  auto *title = new QLabel(QStringLiteral("Переход курсора заблокирован: включён Scroll Lock"), m_cursorLockBanner);
+  title->setObjectName(QStringLiteral("cursorLockTitle"));
+  auto *hint = new QLabel(
+      QStringLiteral("Нажмите Scroll Lock на клавиатуре, чтобы снова переходить между экранами."), m_cursorLockBanner
+  );
+  hint->setObjectName(QStringLiteral("cursorLockHint"));
+  hint->setWordWrap(true);
+  textLayout->addWidget(title);
+  textLayout->addWidget(hint);
+  layout->addLayout(textLayout, 1);
+
+  m_cursorLockBanner->hide();
+  if (auto *mainLayout = qobject_cast<QBoxLayout *>(centralWidget()->layout()); mainLayout != nullptr) {
+    mainLayout->insertWidget(1, m_cursorLockBanner);
+  }
+}
+
+void MainWindow::handleCursorLockChanged(bool locked)
+{
+  const bool wasLocked = m_cursorLocked;
+  m_cursorLocked = locked;
+  if (m_cursorLockBanner != nullptr) {
+    m_cursorLockBanner->setVisible(locked);
+  }
+  if (locked && !wasLocked && m_trayIcon != nullptr) {
+    m_trayIcon->showMessage(
+        QStringLiteral("Переход курсора заблокирован"),
+        QStringLiteral("Включён Scroll Lock. Нажмите Scroll Lock, чтобы снова переходить между экранами."),
+        QSystemTrayIcon::Warning, 8000
+    );
+  }
+  setTrayIcon();
+  if (isVisible() && !Settings::value(Settings::Gui::LogExpanded).toBool()) {
+    setFixedSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    setMinimumSize(0, 0);
+    adjustSize();
+    setFixedSize(size());
+  }
+}
+
 bool MainWindow::setActiveComputerTrayIcon()
 {
   if (m_activeComputer.isEmpty() || m_computers.size() < 2) {
-    m_trayIcon->setToolTip(kAppName);
+    m_trayIcon->setToolTip(
+        m_cursorLocked ? QStringLiteral("%1 — Scroll Lock: переход курсора заблокирован").arg(kAppName) : kAppName
+    );
     return false;
   }
 
@@ -1239,10 +1306,13 @@ bool MainWindow::setActiveComputerTrayIcon()
   m_trayIcon->setIcon(icon);
 
   const auto label = platformLabel(platform);
-  m_trayIcon->setToolTip(
+  QString tooltip =
       QStringLiteral("%1 — курсор сейчас на: %2")
-          .arg(kAppName, label.isEmpty() ? m_activeComputer : QStringLiteral("%1 (%2)").arg(m_activeComputer, label))
-  );
+          .arg(kAppName, label.isEmpty() ? m_activeComputer : QStringLiteral("%1 (%2)").arg(m_activeComputer, label));
+  if (m_cursorLocked) {
+    tooltip += QStringLiteral("\nScroll Lock: переход курсора заблокирован");
+  }
+  m_trayIcon->setToolTip(tooltip);
   return true;
 }
 

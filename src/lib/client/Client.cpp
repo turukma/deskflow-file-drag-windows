@@ -1111,6 +1111,11 @@ void Client::activeComputerChanged(const std::string &active, const std::string 
   ipcSendActiveComputer(QString::fromStdString(active), QString::fromStdString(computers));
 }
 
+void Client::cursorLockChanged(bool locked) const
+{
+  ipcSendToClient(QStringLiteral("cursorLock"), locked ? QStringLiteral("1") : QStringLiteral("0"));
+}
+
 void Client::swapInfoReceived(uint32_t edges, const std::string &config)
 {
   m_swapEdges = edges;

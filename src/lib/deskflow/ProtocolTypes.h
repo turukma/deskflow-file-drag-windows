@@ -1546,6 +1546,21 @@ extern const char *const kMsgDSwapGo;
  */
 extern const char *const kMsgDSwapInvite;
 
+/**
+ * @brief Scroll Lock (or its configured default) is holding the cursor on the active PC.
+ *
+ * **Message Code**: `"DSLK"`
+ * **Direction**: Server → Client
+ * **Format**: `"DSLK%1i"`
+ *
+ * The client shows the same visible warning as the server GUI (and a tray
+ * tooltip) so the user does not have to find "locked to computer" in a log.
+ * Only sent when both sides negotiated kCapRoleSwap.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDCursorLock;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

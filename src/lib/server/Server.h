@@ -222,6 +222,8 @@ public:
 
   //! Tell the gui and every 1.9+ client which computer has the cursor.
   void notifyActiveComputer() const;
+  //! Tell the gui and every 1.9+ client whether Scroll Lock currently blocks switching.
+  void notifyCursorLockChanged() const;
 
   //! Send \p client what it needs to take over as server (1.9+ clients).
   void sendSwapInfo(BaseClientProxy *client) const;

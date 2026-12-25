@@ -36,6 +36,7 @@ public:
 
   std::string getPlatform() const override;
   void activeComputerChanged(const std::string &active, const std::string &computers) override;
+  void cursorLockChanged(bool locked) override;
   void sendSwapInfo(uint32_t edges, const std::string &config) override;
   void roleSwapAccepted() override;
   void roleSwapInvite() override;

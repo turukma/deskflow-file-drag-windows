@@ -37,6 +37,11 @@ void CoreIpcClient::requestActiveComputer()
   sendMessage(QStringLiteral("getActiveComputer"));
 }
 
+void CoreIpcClient::requestCursorLock()
+{
+  sendMessage(QStringLiteral("getCursorLock"));
+}
+
 void CoreIpcClient::requestRoleSwap()
 {
   sendMessage(QStringLiteral("roleSwapRequest"));

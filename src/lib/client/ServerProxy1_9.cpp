@@ -199,6 +199,13 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
     swapInfo();
     return true;
   }
+  if (memcmp(code, kMsgDCursorLock, 4) == 0) {
+    if (!roleSwapSupported) {
+      return true;
+    }
+    cursorLock();
+    return true;
+  }
   if (memcmp(code, kMsgDSwapGo, 4) == 0) {
     if (!roleSwapSupported) {
       return true;
@@ -234,4 +241,12 @@ void ServerProxy1_9::activeComputer()
   ProtocolUtil::readf(getStream(), kMsgDActiveComputer + 4, &active, &computers);
   LOG_DEBUG("recv active computer: %s (%s)", active.c_str(), computers.c_str());
   getClient()->activeComputerChanged(active, computers);
+}
+
+void ServerProxy1_9::cursorLock()
+{
+  uint8_t locked = 0;
+  ProtocolUtil::readf(getStream(), kMsgDCursorLock + 4, &locked);
+  LOG_DEBUG("recv cursor lock: %s", locked != 0 ? "locked" : "unlocked");
+  getClient()->cursorLockChanged(locked != 0);
 }

@@ -77,6 +77,10 @@ void CoreIpcServer::processCommand(QLocalSocket *clientSocket, const QString &co
     writeToClientSocket(clientSocket, activeComputerMessage());
     return;
   }
+  if (command == QStringLiteral("getCursorLock")) {
+    writeToClientSocket(clientSocket, cursorLockMessage());
+    return;
+  }
   if (command == QStringLiteral("roleSwapRequest")) {
     LOG_DEBUG("core ipc server got role swap request");
     Q_EMIT roleSwapRequested();
@@ -103,6 +107,20 @@ QString CoreIpcServer::activeComputerMessage() const
 {
   // "activeComputer=<active>;<name|platform>,<name|platform>"
   return QStringLiteral("activeComputer=%1;%2").arg(m_activeComputer, m_computers);
+}
+
+void CoreIpcServer::setCursorLocked(bool locked)
+{
+  if (m_cursorLocked == locked) {
+    return;
+  }
+  m_cursorLocked = locked;
+  broadcastCommand(QStringLiteral("cursorLock"), locked ? QStringLiteral("1") : QStringLiteral("0"));
+}
+
+QString CoreIpcServer::cursorLockMessage() const
+{
+  return QStringLiteral("cursorLock=%1").arg(m_cursorLocked ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 } // namespace deskflow::core::ipc

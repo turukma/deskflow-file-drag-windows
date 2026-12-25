@@ -46,3 +46,12 @@ void ipcSendActiveComputer(const QString &active, const QString &computers)
       Qt::QueuedConnection
   );
 }
+
+void ipcSendCursorLock(bool locked)
+{
+  auto &server = deskflow::core::ipc::CoreIpcServer::instance();
+  QMetaObject::invokeMethod(
+      &server, [locked] { deskflow::core::ipc::CoreIpcServer::instance().setCursorLocked(locked); },
+      Qt::QueuedConnection
+  );
+}

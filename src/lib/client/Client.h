@@ -210,6 +210,8 @@ public:
 
   //! Called by the server proxy when the server says which computer has the cursor.
   void activeComputerChanged(const std::string &active, const std::string &computers) const;
+  //! Called when Scroll Lock blocks cursor transitions on the server side.
+  void cursorLockChanged(bool locked) const;
 
   //! Called by the server proxy with what's needed to take over as server.
   void swapInfoReceived(uint32_t edges, const std::string &config);

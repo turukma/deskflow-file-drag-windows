@@ -69,6 +69,12 @@ public:
     (void)computers;
   }
 
+  //! Tell a 1.9+ client whether Scroll Lock currently blocks cursor transitions.
+  virtual void cursorLockChanged(bool locked)
+  {
+    (void)locked;
+  }
+
   /*!
   Give the client what it needs to take over as server: the DirectionMask of its edges
   that lead to the server, and the server configuration. 1.9+ clients only.

@@ -176,8 +176,10 @@ void CoreProcess::connectCoreIpc()
   );
   connect(m_coreIpcClient, &ipc::CoreIpcClient::connected, this, [this] {
     qDebug("connected to core ipc server");
-    if (m_coreIpcClient)
+    if (m_coreIpcClient) {
       m_coreIpcClient->requestActiveComputer();
+      m_coreIpcClient->requestCursorLock();
+    }
   });
   connect(m_coreIpcClient, &ipc::CoreIpcClient::connectionFailed, this, [retryLater] {
     qWarning("failed to establish core ipc connection, retrying");
@@ -627,6 +629,7 @@ void CoreProcess::setConnectionState(ConnectionState state)
 
   if (state == ConnectionState::Disconnected) {
     Q_EMIT activeComputerChanged({}, {});
+    Q_EMIT cursorLockChanged(false);
   }
 }
 
@@ -645,6 +648,7 @@ void CoreProcess::setProcessState(ProcessState state)
 
   if (state != ProcessState::Started) {
     Q_EMIT activeComputerChanged({}, {});
+    Q_EMIT cursorLockChanged(false);
   }
 }
 
@@ -692,6 +696,8 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     const auto active = separator < 0 ? args : args.left(separator);
     const auto list = separator < 0 ? QString() : args.mid(separator + 1);
     Q_EMIT activeComputerChanged(active, list.isEmpty() ? QStringList() : list.split(','));
+  } else if (command == "cursorLock") {
+    Q_EMIT cursorLockChanged(args == QStringLiteral("1"));
   } else if (command == "roleSwap") {
     // "client;<hosts>" or "server;<base64 server config>"
     const auto separator = args.indexOf(';');

@@ -20,3 +20,6 @@ void ipcSendConnectionState(deskflow::core::ConnectionState state);
  * \param computers Connected computers as "name|platform" pairs joined by ",".
  */
 void ipcSendActiveComputer(const QString &active, const QString &computers);
+
+//! Remember and broadcast whether Scroll Lock (or the default option) holds the cursor on one PC
+void ipcSendCursorLock(bool locked);

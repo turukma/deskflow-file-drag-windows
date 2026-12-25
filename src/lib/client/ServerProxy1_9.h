@@ -41,6 +41,9 @@ private:
   //! Read a DACT message and pass it on to the client.
   void activeComputer();
 
+  //! Read a DSLK message and pass the lock state on to the GUI.
+  void cursorLock();
+
   //! Read a DSWI message and pass it on to the client.
   void swapInfo();
 

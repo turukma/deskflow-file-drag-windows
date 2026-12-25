@@ -32,6 +32,7 @@ class QTimer;
 class QMenu;
 class QLocalServer;
 class QPushButton;
+class QFrame;
 
 class DeskflowApplication;
 class FileTransferCenter;
@@ -128,6 +129,8 @@ private:
   void setupActiveComputerBar();
   void setupInputSwitchBar();
   void updateInputSwitchBar();
+  void setupCursorLockBanner();
+  void handleCursorLockChanged(bool locked);
   void handleRoleSwap(const QString &role, const QString &data);
   void pauseAutoSwitch();
   void resumeAutoSwitch();
@@ -220,6 +223,8 @@ private:
   QWidget *m_inputSwitchBar = nullptr;
   QPushButton *m_inputSwitchSettingsButton = nullptr;
   QPushButton *m_roleSwitchButton = nullptr;
+  QFrame *m_cursorLockBanner = nullptr;
+  bool m_cursorLocked = false;
   QLocalServer *m_guiDupeChecker = nullptr;
   deskflow::gui::ipc::DaemonIpcClient *m_daemonIpcClient = nullptr;
 

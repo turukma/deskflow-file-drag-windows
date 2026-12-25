@@ -24,6 +24,7 @@ public:
   void sendFileTransferCommand(const QString &command, const QString &args);
   void sendSwitchTo(const QString &computer);
   void requestActiveComputer();
+  void requestCursorLock();
   void requestRoleSwap();
   void offerRoleSwap();
 

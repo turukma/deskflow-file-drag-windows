@@ -99,6 +99,15 @@ void ClientProxy1_9::activeComputerChanged(const std::string &active, const std:
   ProtocolUtil::writef(getStream(), kMsgDActiveComputer, &active, &computers);
 }
 
+void ClientProxy1_9::cursorLockChanged(bool locked)
+{
+  if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
+  LOG_DEBUG("send cursor lock to \"%s\": %s", getName().c_str(), locked ? "locked" : "unlocked");
+  ProtocolUtil::writef(getStream(), kMsgDCursorLock, static_cast<uint8_t>(locked ? 1 : 0));
+}
+
 void ClientProxy1_9::sendSwapInfo(uint32_t edges, const std::string &config)
 {
   if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {
@@ -167,6 +176,7 @@ bool ClientProxy1_9::parseMessage(const uint8_t *code)
       if (roleSwapAvailable(m_localCaps, m_peerCaps)) {
         m_server->sendSwapInfo(this);
         m_server->notifyActiveComputer();
+        m_server->notifyCursorLockChanged();
       }
       return true;
     }

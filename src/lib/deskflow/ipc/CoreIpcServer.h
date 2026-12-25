@@ -35,6 +35,7 @@ public:
    * can ask for it with `getActiveComputer`.
    */
   void setActiveComputer(const QString &active, const QString &computers);
+  void setCursorLocked(bool locked);
 
 Q_SIGNALS:
   void switchToComputerRequested(const QString &computer);
@@ -45,9 +46,11 @@ private:
   void processCommand(QLocalSocket *clientSocket, const QString &command, const QStringList &parts) override;
 
   QString activeComputerMessage() const;
+  QString cursorLockMessage() const;
 
   QString m_activeComputer;
   QString m_computers;
+  bool m_cursorLocked = false;
 };
 
 } // namespace deskflow::core::ipc

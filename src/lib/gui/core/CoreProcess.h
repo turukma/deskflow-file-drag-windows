@@ -109,6 +109,8 @@ Q_SIGNALS:
    * \param computers Connected computers as "name|platform" strings.
    */
   void activeComputerChanged(const QString &active, const QStringList &computers);
+  //! Scroll Lock (or the configured default) is holding the cursor on the active PC
+  void cursorLockChanged(bool locked);
   /**
    * The other computer asked to swap roles.
    * \param role "client": restart as a client of \p data (comma separated hosts);
