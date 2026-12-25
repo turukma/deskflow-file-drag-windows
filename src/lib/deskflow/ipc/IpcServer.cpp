@@ -181,6 +181,23 @@ void IpcServer::broadcastCommand(const QString &command, const QString &args)
   }
 }
 
+void IpcServer::broadcastTransientCommand(const QString &command, const QString &args)
+{
+  const auto message = args.isEmpty() ? command : QStringLiteral("%1=%2").arg(command, args);
+  if (m_clients.isEmpty()) {
+    const QString prefix = command + QLatin1Char('=');
+    for (auto &pending : m_pendingMessages) {
+      if (pending.startsWith(prefix)) {
+        pending = message;
+        return;
+      }
+    }
+    m_pendingMessages.append(message);
+    return;
+  }
+  broadcastCommand(command, args);
+}
+
 void IpcServer::writeToClientSocket(QLocalSocket *&clientSocket, const QString &message) const
 {
   QByteArray messageData = message.toUtf8() + '\n';

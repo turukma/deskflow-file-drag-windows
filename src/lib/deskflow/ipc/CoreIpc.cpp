@@ -26,3 +26,14 @@ void ipcSendConnectionState(deskflow::core::ConnectionState state)
   const auto metaEnum = QMetaEnum::fromType<deskflow::core::ConnectionState>();
   ipcSendToClient(QStringLiteral("connectionState"), metaEnum.valueToKey(static_cast<int>(state)));
 }
+
+void ipcSendTransientToClient(const QString &command, const QString &args)
+{
+  auto &server = deskflow::core::ipc::CoreIpcServer::instance();
+  QMetaObject::invokeMethod(
+      &server, [command, args] {
+        deskflow::core::ipc::CoreIpcServer::instance().broadcastTransientCommand(command, args);
+      },
+      Qt::QueuedConnection
+  );
+}

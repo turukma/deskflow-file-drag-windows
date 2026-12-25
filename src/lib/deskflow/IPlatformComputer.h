@@ -184,6 +184,13 @@ public:
   {
   }
 
+  //! True if the platform's background-transfer engine owns this message (job control
+  //! types, or a data message whose id belongs to a known job rather than a drag).
+  virtual bool fileTransferHandlesPeerMessage(const deskflow::filedrag::Message &) const
+  {
+    return false;
+  }
+
   //@}
   //! @name accessors
   //@{

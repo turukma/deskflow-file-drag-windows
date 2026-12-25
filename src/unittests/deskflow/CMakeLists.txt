@@ -29,6 +29,16 @@ create_test(
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
 )
 
+if(WIN32)
+  create_test(
+    NAME FileTransferManagerTests
+    DEPENDS app
+    LIBS arch base io ${extra_libs} shell32
+    SOURCE FileTransferManagerTests.cpp
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+  )
+endif()
+
 create_test(
   NAME IKeyStateTests
   DEPENDS app
@@ -70,4 +80,3 @@ if(BUILD_X11_SUPPORT)
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
   )
 endif()
-

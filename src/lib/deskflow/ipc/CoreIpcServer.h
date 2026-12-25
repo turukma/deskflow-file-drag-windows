@@ -9,7 +9,10 @@
 #include "IpcServer.h"
 
 #include <QObject>
+#include <QJsonObject>
 #include <QSet>
+
+#include <functional>
 
 class QLocalSocket;
 
@@ -23,6 +26,9 @@ public:
   explicit CoreIpcServer(QObject *parent);
 
   static CoreIpcServer &instance();
+  //! Handler for GUI file-transfer operations (cancel/open/publish). Set by the platform
+  //! computer, which is the only object owning the transfer manager.
+  static void setFileTransferHandler(std::function<void(const QJsonObject &)> handler);
 
 private:
   void processCommand(QLocalSocket *clientSocket, const QString &command, const QStringList &parts) override;

@@ -26,6 +26,13 @@ void ServerProxy1_9::fileDragSend(const Message &message)
   if (!m_sentCaps) {
     return;
   }
+  if (isJobControlType(message.type)) {
+    if (!jobTransferAvailable(getClient()->fileDragCapabilities(), m_peerCaps)) {
+      return;
+    }
+    writeMessage(getStream(), message);
+    return;
+  }
   switch (message.type) {
     using enum Message::Type;
   case Offer:
@@ -122,6 +129,18 @@ ServerProxy::ConnectionResult ServerProxy1_9::fileDragMessage(const uint8_t *cod
   case Dropped:
   case Finished:
     // client to server drags (a server only sends these to a client that set kCapReverse)
+    getClient()->fileDragReceive(message);
+    return ConnectionResult::Okay;
+
+  case JobOpen:
+  case JobAccept:
+  case JobState:
+  case JobCancel:
+  case JobPublish:
+    if (!jobTransferAvailable(m_peerCaps, getClient()->fileDragCapabilities())) {
+      LOG_WARN("unexpected file transfer %s from server", messageTypeName(message.type));
+      return ConnectionResult::Okay;
+    }
     getClient()->fileDragReceive(message);
     return ConnectionResult::Okay;
 

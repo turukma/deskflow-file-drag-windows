@@ -852,6 +852,7 @@ void Client::updateFileTransferPeers()
     peer.remoteCaps = remote;
     peer.canSendToPeer = reverseDragAvailable(remote, local);
     peer.canReceiveFromPeer = (local & kCapDestination) != 0 && (remote & kCapSource) != 0;
+    peer.active = true;
     peers.push_back(std::move(peer));
   }
   if (m_computer != nullptr && m_computer->getPlatformComputer() != nullptr) {
@@ -944,6 +945,14 @@ bool Client::fileDragReceiveOutgoing(const Message &message)
 void Client::fileDragReceive(const Message &message)
 {
   if (m_server == nullptr) {
+    return;
+  }
+
+  // Background transfer jobs reuse the data-plane messages but have their own state
+  // machine. Ask the platform before the mouse-drag handler sees Begin/Cancel/Ack.
+  if (m_computer != nullptr && m_computer->getPlatformComputer() != nullptr &&
+      m_computer->getPlatformComputer()->fileTransferHandlesPeerMessage(message)) {
+    m_computer->fileDragReceive(message);
     return;
   }
 

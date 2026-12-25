@@ -133,6 +133,7 @@ public:
   void fileDragTakeBack() override;
   void fileDragReceive(const deskflow::filedrag::Message &message) override;
   void fileTransferPeersChanged(const std::vector<deskflow::filedrag::FileTransferPeerInfo> &peers) override;
+  bool fileTransferHandlesPeerMessage(const deskflow::filedrag::Message &message) const override;
 
 protected:
   // IPlatformComputer overrides

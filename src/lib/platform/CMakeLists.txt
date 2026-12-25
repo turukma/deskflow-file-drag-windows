@@ -190,6 +190,11 @@ add_library(platform STATIC ${PLATFORM_SOURCES})
 
 target_link_libraries(platform PUBLIC client ${libs})
 
+if(WIN32)
+  # file-transfer manager: per-user pipe/SID checks and the SendTo shortcut
+  target_link_libraries(platform PRIVATE advapi32 ole32 uuid shell32)
+endif()
+
 if(UNIX)
   target_link_libraries(platform PRIVATE net app)
 

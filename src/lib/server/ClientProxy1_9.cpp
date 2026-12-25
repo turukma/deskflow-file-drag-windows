@@ -57,6 +57,14 @@ void ClientProxy1_9::fileDragSend(const Message &message)
     // only a client that sends file drags here gets these (older ones would hang up)
     allowed = fileDragReverseAvailable();
     break;
+  case JobOpen:
+  case JobAccept:
+  case JobState:
+  case JobCancel:
+  case JobPublish:
+    allowed = m_sentCaps &&
+              jobTransferAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps);
+    break;
   case Cancel:
     allowed = fileDragAvailable() || fileDragReverseAvailable();
     break;
@@ -116,6 +124,18 @@ bool ClientProxy1_9::parseMessage(const uint8_t *code)
   case Cancel:
   case Dropped:
   case Finished:
+    m_server->onFileDragMessage(this, message);
+    return true;
+
+  case JobOpen:
+  case JobAccept:
+  case JobState:
+  case JobCancel:
+  case JobPublish:
+    if (!jobTransferAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps)) {
+      LOG_WARN("unexpected file transfer %s from \"%s\"", messageTypeName(message.type), getName().c_str());
+      return true;
+    }
     m_server->onFileDragMessage(this, message);
     return true;
 

@@ -24,6 +24,7 @@
 #include "deskflow/FileDragCodec.h"
 #include "deskflow/FileDragEvent.h"
 #include "deskflow/KeyMap.h"
+#include "deskflow/ipc/CoreIpcServer.h"
 #include "platform/MSWindowsClipboard.h"
 #include "platform/MSWindowsDesks.h"
 #include "platform/MSWindowsEventQueueBuffer.h"
@@ -153,9 +154,14 @@ MSWindowsComputer::MSWindowsComputer(bool isPrimary, bool useHooks, IEventQueue 
                 deskflow::filedrag::FileDragEvent::Kind::Send, message
             ))
         ));
-      }
+      }, m_window
   );
   m_fileTransfer->setLocalCapabilities(fileDragCapabilities());
+  deskflow::core::ipc::CoreIpcServer::setFileTransferHandler([this](const QJsonObject &operation) {
+    if (m_fileTransfer) {
+      m_fileTransfer->handleUiOperation(operation);
+    }
+  });
 }
 
 MSWindowsComputer::~MSWindowsComputer()
@@ -166,6 +172,7 @@ MSWindowsComputer::~MSWindowsComputer()
     disable();
   }
   fileDragStopReleaseTimer();
+  deskflow::core::ipc::CoreIpcServer::setFileTransferHandler(nullptr);
   m_fileTransfer.reset();
   m_fileDrag.reset();
   m_events->adoptBuffer(nullptr);
@@ -1404,9 +1411,25 @@ bool MSWindowsComputer::onDisplayChange()
 
 void MSWindowsComputer::onClipboardChange()
 {
+  const bool owned = MSWindowsClipboard::isOwnedByDeskflow();
+  const bool externalFiles = !owned && IsClipboardFormatAvailable(CF_HDROP) != 0;
+  if (m_fileTransfer != nullptr) {
+    // File lists are a separate clipboard rail. This also notices text copying so the
+    // manager can forget its previous "same file list" dedupe key.
+    m_fileTransfer->onClipboardChanged();
+  }
+  if (externalFiles) {
+    // Sending an empty text clipboard alongside the file job would overwrite useful text
+    // on the other PC. The file job owns this clipboard update instead.
+    if (m_ownClipboard) {
+      LOG_DEBUG("clipboard changed: external file list replaced Deskflow ownership");
+      m_ownClipboard = false;
+    }
+    return;
+  }
   // now notify client that somebody changed the clipboard (unless
   // we're the owner).
-  if (!MSWindowsClipboard::isOwnedByDeskflow()) {
+  if (!owned) {
     if (m_ownClipboard) {
       LOG_DEBUG("clipboard changed: lost ownership");
       m_ownClipboard = false;
@@ -1841,6 +1864,11 @@ void MSWindowsComputer::fileTransferPeersChanged(
   }
 }
 
+bool MSWindowsComputer::fileTransferHandlesPeerMessage(const deskflow::filedrag::Message &message) const
+{
+  return m_fileTransfer != nullptr && m_fileTransfer->handlesPeerMessage(message);
+}
+
 void MSWindowsComputer::fileDragWatchEdges(uint32_t sideMask)
 {
   if (!m_fileDrag) {
@@ -1892,6 +1920,9 @@ void MSWindowsComputer::fileDragTakeBack()
 void MSWindowsComputer::fileDragReceive(const Message &message)
 {
   using Type = Message::Type;
+  if (m_fileTransfer != nullptr && m_fileTransfer->onPeerMessage(message)) {
+    return;
+  }
   if (message.type == Type::Begin) {
     // the button is held on the server; the helper asks for the press (LauncherReady) next.
     // On the server, flags 1 says the user already let go: the drag drops as soon as it starts

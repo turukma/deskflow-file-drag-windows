@@ -2125,7 +2125,9 @@ void Server::forceLeaveClient(const BaseClientProxy *client)
 using deskflow::filedrag::CancelReason;
 using deskflow::filedrag::FileDragEvent;
 using deskflow::filedrag::FileTransferPeerInfo;
+using deskflow::filedrag::JobState;
 using deskflow::filedrag::Message;
+using deskflow::filedrag::jobTransferAvailable;
 
 uint32_t Server::fileDragLocalCapabilities() const
 {
@@ -2149,11 +2151,90 @@ void Server::fileTransferPeerCapsChanged()
     peer.remoteCaps = client->fileDragPeerCapabilities();
     peer.canSendToPeer = client->fileDragAvailable();
     peer.canReceiveFromPeer = client->fileDragReverseAvailable();
+    peer.active = m_active == client;
     peers.push_back(std::move(peer));
   }
   if (m_computer->getPlatformComputer() != nullptr) {
     m_computer->getPlatformComputer()->fileTransferPeersChanged(peers);
   }
+}
+
+namespace {
+//! A job reply after which the server needs no route for this job id any more
+bool jobMessageEndsRoute(const Message &message)
+{
+  using Type = Message::Type;
+  if (message.type == Type::JobCancel) {
+    return true;
+  }
+  if (message.type == Type::JobAccept) {
+    return message.flags == 0;
+  }
+  if (message.type == Type::JobState) {
+    const auto state = static_cast<JobState>(message.flags);
+    return state == JobState::Completed || state == JobState::Failed || state == JobState::Cancelled;
+  }
+  return false;
+}
+} // namespace
+
+bool Server::fileTransferFromLocal(const Message &message)
+{
+  if (m_computer == nullptr || m_computer->getPlatformComputer() == nullptr ||
+      !m_computer->getPlatformComputer()->fileTransferHandlesPeerMessage(message)) {
+    return false;
+  }
+  auto it = m_fileJobPeers.find(message.dragId);
+  if (it == m_fileJobPeers.end()) {
+    if (message.type != Message::Type::JobOpen) {
+      LOG_WARN("file transfer: no client route for %s job %u", messageTypeName(message.type), message.dragId);
+      return true;
+    }
+    BaseClientProxy *only = nullptr;
+    int count = 0;
+    for (const auto &[name, client] : m_clients) {
+      Q_UNUSED(name)
+      if (client == nullptr || client == m_primaryClient) {
+        continue;
+      }
+      if (jobTransferAvailable(fileDragLocalCapabilities(), client->fileDragPeerCapabilities())) {
+        only = client;
+        ++count;
+      }
+    }
+    if (count != 1) {
+      LOG_WARN("file transfer: cannot choose a client for job %u (eligible: %d)", message.dragId, count);
+      // Unblock the local job instead of leaving it waiting for an accept that will never come.
+      m_primaryClient->fileDragReceive(
+          Message::jobAccept(message.dragId, false, count == 0 ? CancelReason::Unsupported : CancelReason::Busy)
+      );
+      return true;
+    }
+    it = m_fileJobPeers.emplace(message.dragId, only).first;
+  }
+  if (it->second != nullptr) {
+    it->second->fileDragSend(message);
+  }
+  if (jobMessageEndsRoute(message)) {
+    m_fileJobPeers.erase(it);
+  }
+  return true;
+}
+
+bool Server::fileTransferFromPeer(BaseClientProxy *client, const Message &message)
+{
+  if (client == nullptr || m_computer == nullptr || m_computer->getPlatformComputer() == nullptr ||
+      !m_computer->getPlatformComputer()->fileTransferHandlesPeerMessage(message)) {
+    return false;
+  }
+  if (message.type == Message::Type::JobOpen) {
+    m_fileJobPeers[message.dragId] = client;
+  }
+  m_primaryClient->fileDragReceive(message);
+  if (jobMessageEndsRoute(message)) {
+    m_fileJobPeers.erase(message.dragId);
+  }
+  return true;
 }
 
 bool Server::isOnlyLeftButtonDown() const
@@ -2342,6 +2423,13 @@ void Server::fileDragBeforeSwitch(BaseClientProxy *dst)
 
 void Server::fileDragClientGone(const BaseClientProxy *client)
 {
+  for (auto it = m_fileJobPeers.begin(); it != m_fileJobPeers.end();) {
+    if (it->second == client) {
+      it = m_fileJobPeers.erase(it);
+    } else {
+      ++it;
+    }
+  }
   if (client != nullptr && client == m_fileDragRemoteWatchClient) {
     m_fileDragRemoteWatchClient = nullptr;
     m_fileDragRemoteWatchSides = 0;
@@ -2464,6 +2552,9 @@ void Server::handleFileDragEvent(const Event &event)
 
   case Send: {
     const auto &message = data->message();
+    if (fileTransferFromLocal(message)) {
+      break;
+    }
     if (fileDragFromLocalToClient(message)) {
       break;
     }
@@ -2497,6 +2588,9 @@ void Server::handleFileDragEvent(const Event &event)
 
 void Server::onFileDragMessage(BaseClientProxy *client, const Message &message)
 {
+  if (fileTransferFromPeer(client, message)) {
+    return;
+  }
   if (fileDragFromClient(client, message)) {
     return;
   }

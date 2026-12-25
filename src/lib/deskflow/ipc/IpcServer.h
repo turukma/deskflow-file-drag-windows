@@ -24,6 +24,9 @@ public:
 
   void listen();
   void broadcastCommand(const QString &command, const QString &args = "");
+  //! Like broadcastCommand, but without a connected GUI only the latest snapshot per
+  //! command is kept (progress snapshots must not grow the pending queue without bound).
+  void broadcastTransientCommand(const QString &command, const QString &args = "");
 
 Q_SIGNALS:
   void logLevelChanged(const QString &logLevel);

@@ -126,6 +126,7 @@ struct FileTransferPeerInfo
   uint32_t remoteCaps = 0;   ///< kCap* flags received from the peer
   bool canSendToPeer = false;    ///< original file drag from this computer to the peer
   bool canReceiveFromPeer = false; ///< original file drag from the peer to this computer
+  bool active = false;             ///< the peer currently owns keyboard/mouse focus
 
   bool operator==(const FileTransferPeerInfo &) const = default;
 };

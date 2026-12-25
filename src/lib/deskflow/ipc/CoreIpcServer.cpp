@@ -9,11 +9,14 @@
 #include "base/Log.h"
 #include "common/Constants.h"
 
+#include <QJsonDocument>
+#include <QJsonParseError>
 #include <QLocalSocket>
 
 namespace deskflow::core::ipc {
 
 static CoreIpcServer *s_instance = nullptr;
+static std::function<void(const QJsonObject &)> s_fileTransferHandler;
 
 CoreIpcServer::CoreIpcServer(QObject *parent) : IpcServer(parent, kCoreIpcName, QStringLiteral("core"))
 {
@@ -27,6 +30,11 @@ CoreIpcServer &CoreIpcServer::instance()
   return *s_instance;
 }
 
+void CoreIpcServer::setFileTransferHandler(std::function<void(const QJsonObject &)> handler)
+{
+  s_fileTransferHandler = std::move(handler);
+}
+
 void CoreIpcServer::processCommand(QLocalSocket *clientSocket, const QString &command, const QStringList &parts)
 {
   Q_UNUSED(parts)
@@ -35,6 +43,26 @@ void CoreIpcServer::processCommand(QLocalSocket *clientSocket, const QString &co
     writeToClientSocket(clientSocket, QStringLiteral("ok"));
     broadcastCommand(QStringLiteral("bye"));
     Q_EMIT stopProcessRequested();
+    return;
+  }
+  if (command == QStringLiteral("filedrag-op")) {
+    if (parts.size() < 2) {
+      LOG_WARN("file transfer operation without a payload");
+      return;
+    }
+    const auto bytes = QByteArray::fromBase64(parts.at(1).toLatin1(), QByteArray::Base64UrlEncoding);
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(bytes, &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+      LOG_WARN("file transfer operation has invalid JSON: %s", error.errorString().toUtf8().constData());
+      writeToClientSocket(clientSocket, QStringLiteral("error=bad-file-transfer-operation"));
+      return;
+    }
+    if (s_fileTransferHandler) {
+      s_fileTransferHandler(document.object());
+    } else {
+      LOG_DEBUG("file transfer operation ignored: Windows transfer manager is not available");
+    }
     return;
   }
   LOG_WARN("core ipc server got unknown command: %s", command.toUtf8().constData());

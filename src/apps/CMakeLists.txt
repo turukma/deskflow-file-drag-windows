@@ -53,4 +53,6 @@ add_subdirectory(deskflow-gui)
 if(WIN32)
   # helper for dragging files between computers (runs as the signed-in user)
   add_subdirectory(deskflow-filedrag)
+  # tiny Explorer SendTo runner; talks to the core's per-user named pipe
+  add_subdirectory(deskflow-sendto)
 endif()

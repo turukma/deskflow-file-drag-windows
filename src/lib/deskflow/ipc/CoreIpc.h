@@ -11,4 +11,5 @@
 #include <QString>
 
 void ipcSendToClient(const QString &command, const QString &args = "");
+void ipcSendTransientToClient(const QString &command, const QString &args = "");
 void ipcSendConnectionState(deskflow::core::ConnectionState state);

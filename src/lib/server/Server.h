@@ -213,6 +213,10 @@ public:
   void onFileDragMessage(BaseClientProxy *client, const deskflow::filedrag::Message &message);
   //! Recomputes the peer list shown by the transfer status UI (called on connect/caps/disconnect)
   void fileTransferPeerCapsChanged();
+  //! Routes a background job message from the local computer to its client (true = job)
+  bool fileTransferFromLocal(const deskflow::filedrag::Message &message);
+  //! Routes a background job message from a client to the local manager (true = job)
+  bool fileTransferFromPeer(BaseClientProxy *client, const deskflow::filedrag::Message &message);
 
   //@}
 
@@ -527,6 +531,9 @@ private:
   uint32_t m_fileDragRemoteWatchSides = 0;
   // client to server drags dropped here whose files are still arriving (id -> client)
   std::map<uint32_t, BaseClientProxy *> m_fileDragReceiving;
+  // background transfer job id -> client (both directions). Separate from drags: a job
+  // must never be mistaken for data of a mouse drag that happens to be active.
+  std::map<uint32_t, BaseClientProxy *> m_fileJobPeers;
 
   // physical mouse buttons held on the primary computer (bit per ButtonID)
   uint32_t m_buttonsDown = 0;
