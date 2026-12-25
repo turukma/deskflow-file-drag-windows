@@ -237,9 +237,9 @@ void ClientProxyTests::activeComputerChanged_data()
 
   // clients older than 1.9 don't know the message, so nothing is sent
   QTest::newRow("1.8") << 8 << QByteArray();
-  QTest::newRow("1.9") << 9
-                       << "DACT" + QByteArray::fromHex("00000005") + "Barbo" + QByteArray::fromHex("00000015") +
-                              "Mac|mac,Barbo|windows";
+  // 1.9 also requires kCapRoleSwap in both DFDC messages; without the
+  // negotiated capability these new messages must never reach the wire.
+  QTest::newRow("1.9") << 9 << QByteArray();
 }
 
 void ClientProxyTests::activeComputerChanged()
@@ -258,7 +258,7 @@ void ClientProxyTests::sendSwapInfo_data()
   QTest::addColumn<QByteArray>("expected");
 
   QTest::newRow("1.8") << 8 << QByteArray();
-  QTest::newRow("1.9") << 9 << "DSWI" + QByteArray::fromHex("04 00000004") + "conf";
+  QTest::newRow("1.9") << 9 << QByteArray();
 }
 
 void ClientProxyTests::sendSwapInfo()
@@ -277,7 +277,7 @@ void ClientProxyTests::roleSwapAccepted_data()
   QTest::addColumn<QByteArray>("expected");
 
   QTest::newRow("1.8") << 8 << QByteArray();
-  QTest::newRow("1.9") << 9 << QByteArray("DSGO");
+  QTest::newRow("1.9") << 9 << QByteArray();
 }
 
 void ClientProxyTests::roleSwapAccepted()

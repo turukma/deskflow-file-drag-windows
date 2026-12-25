@@ -7,6 +7,7 @@
 #include "platform/EdgePushDetector.h"
 
 #include "base/Log.h"
+#include "common/Settings.h"
 #include "deskflow/EdgePushAccumulator.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -34,7 +35,8 @@ class MSWindowsEdgePushDetector : public EdgePushDetector
 public:
   MSWindowsEdgePushDetector(uint32_t edges, Callback onPush, Callback onInputBlocked)
       : m_edges(edges),
-        m_accumulator(edges, kPushThreshold),
+        m_auto(Settings::inputSwitchMode() == Settings::InputSwitchAuto),
+        m_motion(kPushThreshold),
         m_onPush(std::move(onPush)),
         m_onInputBlocked(std::move(onInputBlocked))
   {
@@ -110,6 +112,9 @@ private:
         LOG_WARN("can't register the ctrl+alt+win+arrow hotkey, another app may be using it");
       }
     }
+    if (!RegisterHotKey(window, kRoleSwapHotkeyId, MOD_CONTROL | MOD_ALT | MOD_WIN | MOD_NOREPEAT, 'M')) {
+      LOG_WARN("can't register the ctrl+alt+win+m role swap hotkey, another app may be using it");
+    }
 
     started.set_value(window);
 
@@ -147,6 +152,7 @@ private:
       for (const auto &arrow : kArrowKeys) {
         UnregisterHotKey(window, static_cast<int>(arrow.second));
       }
+      UnregisterHotKey(window, kRoleSwapHotkeyId);
       RAWINPUTDEVICE device = {};
       device.usUsagePage = 0x01;
       device.usUsage = 0x02;
@@ -169,13 +175,16 @@ private:
 
   void handleHotKey()
   {
+    if (m_inputBlocked) {
+      return;
+    }
     // one swap per press; the swap restarts deskflow, so ignore presses while it does
     const auto now = EdgePushAccumulator::Clock::now();
     if (now - m_lastHotKey < std::chrono::seconds(5)) {
       return;
     }
     m_lastHotKey = now;
-    LOG_INFO("hotkey pressed toward the server, asking to swap roles");
+    LOG_INFO("role swap hotkey pressed, asking to swap roles");
     m_onPush();
   }
 
@@ -199,6 +208,9 @@ private:
 
   void handleRawInput(HRAWINPUT handle)
   {
+    if (m_inputBlocked) {
+      return;
+    }
     UINT size = 0;
     if (GetRawInputData(handle, RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER)) != 0 || size == 0) {
       return;
@@ -210,7 +222,7 @@ private:
     const auto *input = reinterpret_cast<const RAWINPUT *>(buffer.data());
 
     // injected input (e.g. from deskflow itself) has no device; only the user's hand counts
-    if (m_edges == 0 || input->header.dwType != RIM_TYPEMOUSE || input->header.hDevice == nullptr) {
+    if (input->header.dwType != RIM_TYPEMOUSE || input->header.hDevice == nullptr || !m_auto) {
       return;
     }
     const RAWMOUSE &mouse = input->data.mouse;
@@ -232,22 +244,29 @@ private:
     if (GetClipCursor(&clip) && (clip.left > left || clip.top > top || clip.right <= right || clip.bottom <= bottom)) {
       return;
     }
+    CURSORINFO cursorInfo{};
+    cursorInfo.cbSize = sizeof(cursorInfo);
+    if (GetCursorInfo(&cursorInfo) && (cursorInfo.flags & CURSOR_SHOWING) == 0) {
+      return;
+    }
 
-    EdgePushAccumulator::Edges at;
-    at.left = cursor.x <= left;
-    at.right = cursor.x >= right;
-    at.top = cursor.y <= top;
-    at.bottom = cursor.y >= bottom;
+    // Do not turn a selection, a drag or a scrollbar drag into a switch.
+    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0 ||
+        (GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0 || (GetAsyncKeyState(VK_XBUTTON1) & 0x8000) != 0 ||
+        (GetAsyncKeyState(VK_XBUTTON2) & 0x8000) != 0) {
+      return;
+    }
 
     const auto dx = static_cast<double>(mouse.lLastX);
     const auto dy = static_cast<double>(mouse.lLastY);
-    if (m_accumulator.feed(dx, dy, at, EdgePushAccumulator::Clock::now())) {
-      LOG_INFO("mouse pushed toward the server, asking to swap roles");
+    if (m_motion.feed(dx, dy, MotionBurstAccumulator::Clock::now())) {
+      LOG_INFO("local mouse movement, asking to swap roles");
       m_onPush();
     }
   }
 
   static constexpr UINT_PTR kDesktopTimer = 1;
+  static constexpr int kRoleSwapHotkeyId = 'M';
   // DirectionMask bit and virtual key of each arrow
   static constexpr std::pair<uint32_t, UINT> kArrowKeys[] = {
       {static_cast<uint32_t>(DirectionMask::LeftMask), VK_LEFT},
@@ -257,7 +276,8 @@ private:
   };
 
   uint32_t m_edges;
-  EdgePushAccumulator m_accumulator;
+  bool m_auto;
+  MotionBurstAccumulator m_motion;
   Callback m_onPush;
   Callback m_onInputBlocked;
   bool m_inputBlocked = false;

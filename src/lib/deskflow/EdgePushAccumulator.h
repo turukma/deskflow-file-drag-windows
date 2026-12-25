@@ -9,6 +9,7 @@
 #include "base/DirectionTypes.h"
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 
 namespace deskflow {
@@ -95,6 +96,49 @@ private:
   double m_pushed = 0;
   Clock::time_point m_last;
   Clock::time_point m_quietUntil;
+};
+
+/**
+ * Decides when the user made a deliberate mouse gesture, anywhere on the local desktop.
+ * Unlike EdgePushAccumulator this does not look at screen edges: a short burst of motion
+ * counts on either axis, and the whole burst is bounded by one time window.
+ */
+class MotionBurstAccumulator
+{
+public:
+  using Clock = std::chrono::steady_clock;
+
+  explicit MotionBurstAccumulator(double threshold) : m_threshold(threshold)
+  {
+  }
+
+  bool feed(double dx, double dy, Clock::time_point now)
+  {
+    if (now < m_quietUntil) {
+      return false;
+    }
+    if (m_started == Clock::time_point{} || now - m_started > kWindow) {
+      m_started = now;
+      m_distance = 0;
+    }
+    m_distance += std::abs(dx) + std::abs(dy);
+    if (m_distance < m_threshold) {
+      return false;
+    }
+    m_started = Clock::time_point{};
+    m_distance = 0;
+    m_quietUntil = now + kCooldown;
+    return true;
+  }
+
+private:
+  static constexpr auto kWindow = std::chrono::milliseconds(400);
+  static constexpr auto kCooldown = std::chrono::seconds(5);
+
+  double m_threshold;
+  double m_distance = 0;
+  Clock::time_point m_started{};
+  Clock::time_point m_quietUntil{};
 };
 
 } // namespace deskflow

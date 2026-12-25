@@ -37,6 +37,16 @@ void CoreIpcClient::requestActiveComputer()
   sendMessage(QStringLiteral("getActiveComputer"));
 }
 
+void CoreIpcClient::requestRoleSwap()
+{
+  sendMessage(QStringLiteral("roleSwapRequest"));
+}
+
+void CoreIpcClient::offerRoleSwap()
+{
+  sendMessage(QStringLiteral("offerRoleSwap"));
+}
+
 void CoreIpcClient::processCommand(const QString &command, const QStringList &parts)
 {
   const auto args = parts.size() >= 2 ? parts.at(1) : QString();

@@ -124,6 +124,8 @@ private:
   void updateSwitchMenu();
   void setupActiveComputerBar();
   void handleRoleSwap(const QString &role, const QString &data);
+  void pauseAutoSwitch();
+  void resumeAutoSwitch();
   void finishRoleSwap();
   void revertRoleSwap();
   static void shareTrustAcrossRoles();
@@ -203,6 +205,8 @@ private:
   QStringList m_computers; // "name|platform"
   QList<QAction *> m_switchActions;
   QTimer *m_roleSwapTimer = nullptr;
+  QTimer *m_autoPauseTimer = nullptr;
+  bool m_autoPaused = false;
   QString m_roleSwapRole; // the role a swap in progress is changing to, empty if none
   QWidget *m_activeComputerBar = nullptr;
   QLabel *m_activeComputerIcon = nullptr;
@@ -232,6 +236,8 @@ private:
   QAction *m_actionStopCore = nullptr;
   QAction *m_actionShowHelp = nullptr;
   QAction *m_actionFileTransfers = nullptr;
+  QAction *m_actionTakeControl = nullptr;
+  QAction *m_actionPauseAuto = nullptr;
 
   // Network monitoring
   NetworkMonitor *m_networkMonitor = nullptr;

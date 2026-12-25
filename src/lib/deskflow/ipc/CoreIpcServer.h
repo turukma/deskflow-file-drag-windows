@@ -38,6 +38,8 @@ public:
 
 Q_SIGNALS:
   void switchToComputerRequested(const QString &computer);
+  void roleSwapRequested();
+  void roleSwapOfferRequested();
 
 private:
   void processCommand(QLocalSocket *clientSocket, const QString &command, const QStringList &parts) override;

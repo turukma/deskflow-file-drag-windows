@@ -92,20 +92,38 @@ std::string ClientProxy1_9::getPlatform() const
 
 void ClientProxy1_9::activeComputerChanged(const std::string &active, const std::string &computers)
 {
+  if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
   LOG_DEBUG("send active computer to \"%s\": active=%s", getName().c_str(), active.c_str());
   ProtocolUtil::writef(getStream(), kMsgDActiveComputer, &active, &computers);
 }
 
 void ClientProxy1_9::sendSwapInfo(uint32_t edges, const std::string &config)
 {
+  if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
   LOG_DEBUG("send swap info to \"%s\": edges=0x%02x", getName().c_str(), edges);
   ProtocolUtil::writef(getStream(), kMsgDSwapInfo, static_cast<uint8_t>(edges), &config);
 }
 
 void ClientProxy1_9::roleSwapAccepted()
 {
+  if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
   LOG_DEBUG("send swap go to \"%s\"", getName().c_str());
   ProtocolUtil::writef(getStream(), kMsgDSwapGo);
+}
+
+void ClientProxy1_9::roleSwapInvite()
+{
+  if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
+  LOG_DEBUG("invite \"%s\" to take over as server", getName().c_str());
+  ProtocolUtil::writef(getStream(), kMsgDSwapInvite);
 }
 
 bool ClientProxy1_9::parseHandshakeMessage(const uint8_t *code)
@@ -135,8 +153,9 @@ bool ClientProxy1_9::parseMessage(const uint8_t *code)
     case Caps: {
       m_peerCaps = message.flags;
       if (!m_sentCaps) {
+        m_localCaps = m_server->fileDragLocalCapabilities();
         m_sentCaps = true;
-        writeMessage(getStream(), Message::caps(m_server->fileDragLocalCapabilities()));
+        writeMessage(getStream(), Message::caps(m_localCaps));
       }
       // once per connection; says at a glance which way files can be dragged
       LOG_INFO(
@@ -145,6 +164,10 @@ bool ClientProxy1_9::parseMessage(const uint8_t *code)
           fileDragReverseAvailable() ? "can" : "cannot", m_peerCaps
       );
       m_server->fileTransferPeerCapsChanged();
+      if (roleSwapAvailable(m_localCaps, m_peerCaps)) {
+        m_server->sendSwapInfo(this);
+        m_server->notifyActiveComputer();
+      }
       return true;
     }
 

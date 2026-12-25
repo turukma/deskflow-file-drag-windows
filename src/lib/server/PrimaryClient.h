@@ -7,8 +7,8 @@
 
 #pragma once
 
-#include "deskflow/FileDragTypes.h"
 #include "deskflow/ActiveComputer.h"
+#include "deskflow/FileDragTypes.h"
 #include "server/BaseClientProxy.h"
 
 namespace deskflow {

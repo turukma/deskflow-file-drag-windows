@@ -178,6 +178,18 @@ void App::requestSwitchToComputer(const std::string &computer) const
   ));
 }
 
+void App::requestRoleSwap()
+{
+  LOG_DEBUG("role swap requested from the gui");
+  getEvents()->addEvent(Event(EventTypes::AppRoleSwapRequest, getEvents()->getSystemTarget()));
+}
+
+void App::inviteRoleSwap()
+{
+  LOG_DEBUG("role swap invite requested from the gui");
+  getEvents()->addEvent(Event(EventTypes::AppRoleSwapInviteRequest, getEvents()->getSystemTarget()));
+}
+
 void App::quit() const
 {
   LOG_INFO("quitting");

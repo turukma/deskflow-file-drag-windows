@@ -12,6 +12,7 @@
 #include "gui/config/ServerConfig.h"
 
 class SettingsDialogButtonBox;
+class QComboBox;
 
 namespace Ui {
 class SettingsDialog;
@@ -84,6 +85,7 @@ private:
   void setButtonBoxEnabledButtons() const;
 
   bool m_interfaceSetOnLoad = false;
+  QComboBox *m_inputSwitchMode = nullptr;
   std::unique_ptr<Ui::SettingsDialog> ui;
   const ServerConfig &m_serverConfig;
   SettingsDialogButtonBox *m_buttonBox = nullptr;

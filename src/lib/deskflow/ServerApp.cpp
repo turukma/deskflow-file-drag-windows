@@ -559,6 +559,13 @@ int ServerApp::mainLoop()
       }
   );
 
+  // a server-initiated "give control to the other computer" request from the gui
+  getEvents()->addHandler(EventTypes::AppRoleSwapInviteRequest, getEvents()->getSystemTarget(), [this](const auto &) {
+    if (m_server != nullptr) {
+      m_server->inviteRoleSwap();
+    }
+  });
+
   // run event loop.  if startServer() failed we're supposed to retry
   // later.  the timer installed by startServer() will take care of
   // that.
@@ -569,6 +576,7 @@ int ServerApp::mainLoop()
   getEvents()->removeHandler(EventTypes::ServerAppForceReconnect, getEvents()->getSystemTarget());
   getEvents()->removeHandler(EventTypes::ServerAppReloadConfig, getEvents()->getSystemTarget());
   getEvents()->removeHandler(EventTypes::AppSwitchToComputerRequest, getEvents()->getSystemTarget());
+  getEvents()->removeHandler(EventTypes::AppRoleSwapInviteRequest, getEvents()->getSystemTarget());
   cleanupServer();
   LOG_INFO("stopped server");
 

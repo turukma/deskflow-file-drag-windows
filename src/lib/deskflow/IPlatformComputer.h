@@ -190,6 +190,11 @@ public:
   {
     return false;
   }
+  //! True while a background file transfer (SendTo / file clipboard) must not be interrupted
+  virtual bool fileTransferBusy() const
+  {
+    return false;
+  }
 
   //@}
   //! @name accessors

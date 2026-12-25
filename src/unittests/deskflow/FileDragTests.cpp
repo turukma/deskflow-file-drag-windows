@@ -552,6 +552,16 @@ void FileDragTests::jobCapabilitiesRequireBothEnds()
   QVERIFY(fileClipboardAvailable(kCapJobs | kCapClipboardFiles, kCapJobs | kCapClipboardFiles));
 }
 
+void FileDragTests::roleSwapCapabilityRequiresBothEnds()
+{
+  QVERIFY(!roleSwapAvailable(kCapNone, kCapRoleSwap));
+  QVERIFY(!roleSwapAvailable(kCapRoleSwap, kCapNone));
+  QVERIFY(!roleSwapAvailable(kCapJobs, kCapJobs));
+  QVERIFY(roleSwapAvailable(kCapRoleSwap, kCapRoleSwap));
+  QVERIFY(roleSwapAvailable(kCapSource | kCapRoleSwap, kCapJobs | kCapRoleSwap));
+  QVERIFY((static_cast<uint32_t>(kCapClipboardFiles) << 1) == static_cast<uint32_t>(kCapRoleSwap));
+}
+
 void FileDragTests::readRejectsBadWatchAndOffer()
 {
   uint8_t code[4];

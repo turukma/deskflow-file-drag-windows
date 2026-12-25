@@ -1897,6 +1897,11 @@ bool MSWindowsComputer::fileTransferHandlesPeerMessage(const deskflow::filedrag:
   return m_fileTransfer != nullptr && m_fileTransfer->handlesPeerMessage(message);
 }
 
+bool MSWindowsComputer::fileTransferBusy() const
+{
+  return m_fileTransfer != nullptr && m_fileTransfer->hasActiveJobs();
+}
+
 void MSWindowsComputer::fileDragWatchEdges(uint32_t sideMask)
 {
   if (!m_fileDrag) {

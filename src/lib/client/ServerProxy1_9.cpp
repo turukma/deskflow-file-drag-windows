@@ -72,20 +72,16 @@ void ServerProxy1_9::requestSwitchToComputer(const std::string &computer)
 
 void ServerProxy1_9::requestRoleSwap(const std::string &hosts)
 {
+  if (!roleSwapAvailable(m_localCaps, m_peerCaps)) {
+    LOG_WARN("can't request a role swap: the server does not support it");
+    return;
+  }
   LOG_INFO("asking the server to swap roles");
   ProtocolUtil::writef(getStream(), kMsgDSwapRequest, &hosts);
 }
 
 ServerProxy::ConnectionResult ServerProxy1_9::parseHandshakeMessage(const uint8_t *code)
 {
-  // the first message from the server means it has our hello back, so it's
-  // now safe to announce our platform.
-  if (!m_sentPlatform) {
-    m_sentPlatform = true;
-    const auto platform = deskflow::localPlatformName();
-    ProtocolUtil::writef(getStream(), kMsgDPlatform, &platform);
-  }
-
   if (parseMessage1_9(code)) {
     return ConnectionResult::Okay;
   }
@@ -96,6 +92,7 @@ ServerProxy::ConnectionResult ServerProxy1_9::parseHandshakeMessage(const uint8_
     // speak first: a server that uses 1.9 for something else just ignores this
     m_sentCaps = true;
     const auto caps = getClient()->fileDragCapabilities();
+    m_localCaps = caps;
     LOG_INFO("file drag capabilities sent to the server: 0x%x", caps);
     writeMessage(getStream(), Message::caps(caps));
   }
@@ -137,6 +134,11 @@ ServerProxy::ConnectionResult ServerProxy1_9::fileDragMessage(const uint8_t *cod
         reverseDragAvailable(m_peerCaps, getClient()->fileDragCapabilities()) ? "yes" : "no"
     );
     getClient()->fileTransferCapsChanged();
+    if (!m_sentPlatform && roleSwapAvailable(m_localCaps, m_peerCaps)) {
+      m_sentPlatform = true;
+      const auto platform = deskflow::localPlatformName();
+      ProtocolUtil::writef(getStream(), kMsgDPlatform, &platform);
+    }
     return ConnectionResult::Okay;
 
   case Chunk:
@@ -182,17 +184,35 @@ ServerProxy::ConnectionResult ServerProxy1_9::fileDragMessage(const uint8_t *cod
 
 bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
 {
+  const bool roleSwapSupported = roleSwapAvailable(m_localCaps, m_peerCaps);
   if (memcmp(code, kMsgDActiveComputer, 4) == 0) {
+    if (!roleSwapSupported) {
+      return true;
+    }
     activeComputer();
     return true;
   }
   if (memcmp(code, kMsgDSwapInfo, 4) == 0) {
+    if (!roleSwapSupported) {
+      return true;
+    }
     swapInfo();
     return true;
   }
   if (memcmp(code, kMsgDSwapGo, 4) == 0) {
+    if (!roleSwapSupported) {
+      return true;
+    }
     LOG_INFO("server accepted the role swap");
     getClient()->roleSwapAccepted();
+    return true;
+  }
+  if (memcmp(code, kMsgDSwapInvite, 4) == 0) {
+    if (!roleSwapSupported) {
+      return true;
+    }
+    LOG_INFO("server invited this computer to take control");
+    getClient()->roleSwapInvited();
     return true;
   }
   return false;

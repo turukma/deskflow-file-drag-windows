@@ -89,6 +89,8 @@ MainWindow::MainWindow()
       m_actionStopCore{new QAction(this)},
       m_actionShowHelp{new QAction(this)},
       m_actionFileTransfers{new QAction(this)},
+      m_actionTakeControl{new QAction(this)},
+      m_actionPauseAuto{new QAction(this)},
       m_networkMonitor{new NetworkMonitor(this)}
 {
   ui->setupUi(this);
@@ -135,6 +137,12 @@ MainWindow::MainWindow()
   m_actionShowHelp->setShortcut(QKeySequence::HelpContents);
   m_actionFileTransfers->setIcon(QIcon::fromTheme(QStringLiteral("mail-attachment")));
   m_actionFileTransfers->setMenuRole(QAction::NoRole);
+  m_actionTakeControl->setIcon(QIcon::fromTheme(QStringLiteral("input-mouse")));
+  m_actionTakeControl->setMenuRole(QAction::NoRole);
+  m_actionTakeControl->setVisible(false);
+  m_actionPauseAuto->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-pause")));
+  m_actionPauseAuto->setMenuRole(QAction::NoRole);
+  m_actionPauseAuto->setVisible(false);
 
   // Setup the Instance Checking
   // In case of a previous crash remove first
@@ -281,6 +289,19 @@ void MainWindow::connectSlots()
   connect(m_actionStopCore, &QAction::triggered, this, &MainWindow::stopCore);
   connect(m_actionShowHelp, &QAction::triggered, this, &MainWindow::showHelpViewer);
   connect(m_actionFileTransfers, &QAction::triggered, this, &MainWindow::showFileTransferCenter);
+  connect(m_actionTakeControl, &QAction::triggered, this, [this] {
+    if (m_coreProcess.mode() == Settings::CoreMode::Server) {
+      qInfo("hand over control requested from the tray");
+      m_coreProcess.offerRoleSwap();
+    } else {
+      qInfo("take control requested from the tray");
+      m_coreProcess.requestRoleSwap();
+    }
+  });
+  connect(m_actionPauseAuto, &QAction::triggered, this, &MainWindow::pauseAutoSwitch);
+  m_autoPauseTimer = new QTimer(this);
+  m_autoPauseTimer->setSingleShot(true);
+  connect(m_autoPauseTimer, &QTimer::timeout, this, &MainWindow::resumeAutoSwitch);
 
   // Mac os tray will only show a menu
   if (!deskflow::platform::isMac())
@@ -490,6 +511,12 @@ void MainWindow::openSettings()
 
   connect(&dialog, &SettingsDialog::requestRemoveAllSettings, this, &MainWindow::clearSettings, Qt::UniqueConnection);
   if (dialog.exec() == QDialog::Accepted) {
+    if (m_autoPaused) {
+      m_autoPaused = false;
+      if (m_autoPauseTimer != nullptr) {
+        m_autoPauseTimer->stop();
+      }
+    }
     Settings::save();
     disconnect(&dialog, &SettingsDialog::requestRemoveAllSettings, nullptr, nullptr);
 
@@ -709,6 +736,8 @@ void MainWindow::setupTrayIcon()
       {m_actionStartCore, m_actionRestartCore, m_actionStopCore, m_actionFileTransfers, m_actionMinimize,
        m_actionRestore, m_actionTrayQuit}
   );
+  trayMenu->insertAction(trayMenu->actions().constFirst(), m_actionTakeControl);
+  trayMenu->insertAction(m_actionTakeControl, m_actionPauseAuto);
   trayMenu->insertSeparator(m_actionMinimize);
   trayMenu->insertSeparator(m_actionTrayQuit);
   m_trayIcon->setContextMenu(trayMenu);
@@ -722,18 +751,16 @@ void MainWindow::handleActiveComputerChanged(const QString &active, const QStrin
 {
   qInfo().noquote() << "active computer:" << (active.isEmpty() ? QStringLiteral("(none)") : active)
                     << "computers:" << computers.join(QStringLiteral(", "));
-  if (active == m_activeComputer && computers == m_computers)
-    return;
 
   if (m_roleSwapRole == QStringLiteral("server") && computers.size() >= 2) {
     finishRoleSwap();
-    // the user was heading for the other computer: take the cursor there
-    for (const auto &entry : computers) {
-      if (const auto name = entry.section('|', 0, 0); name != active) {
-        QTimer::singleShot(300, this, [this, name] { m_coreProcess.requestSwitchToComputer(name); });
-        break;
-      }
-    }
+  }
+
+  if (active == m_activeComputer && computers == m_computers) {
+    // The active computer can stay the same across a swap (the user was already
+    // on the other PC). Still refresh the tray action now that the swap has ended.
+    updateSwitchMenu();
+    return;
   }
 
   m_activeComputer = active;
@@ -753,6 +780,25 @@ void MainWindow::updateSwitchMenu()
     action->deleteLater();
   }
   m_switchActions.clear();
+  const auto mode = m_coreProcess.mode();
+  const bool canTakeControl = Settings::inputSwitchAvailable() && mode != Settings::CoreMode::None &&
+                              !m_activeComputer.isEmpty() && m_computers.size() == 2 && m_roleSwapRole.isEmpty();
+  m_actionTakeControl->setVisible(canTakeControl);
+  m_actionTakeControl->setEnabled(canTakeControl);
+  if (mode == Settings::CoreMode::Server) {
+    m_actionTakeControl->setText(QStringLiteral("Отдать управление второму компьютеру"));
+  } else {
+    m_actionTakeControl->setText(QStringLiteral("Забрать управление на этом компьютере"));
+  }
+  const bool canPauseAuto =
+      m_autoPaused || (Settings::inputSwitchMode() == Settings::InputSwitchAuto && Settings::inputSwitchAvailable() &&
+                       mode == Settings::CoreMode::Client && m_coreProcess.isStarted() && m_roleSwapRole.isEmpty());
+  m_actionPauseAuto->setVisible(canPauseAuto);
+  m_actionPauseAuto->setEnabled(canPauseAuto);
+  m_actionPauseAuto->setText(
+      m_autoPaused ? QStringLiteral("Возобновить автоматическое управление")
+                   : QStringLiteral("Приостановить авто на 10 минут")
+  );
 
   // nothing to switch between until another computer is connected
   if (m_activeComputer.isEmpty() || m_computers.size() < 2)
@@ -798,8 +844,51 @@ void MainWindow::updateSwitchMenu()
   m_trayMenu->insertActions(existing.isEmpty() ? nullptr : existing.first(), m_switchActions);
 }
 
+void MainWindow::pauseAutoSwitch()
+{
+  if (m_autoPaused) {
+    resumeAutoSwitch();
+    return;
+  }
+  if (Settings::inputSwitchMode() != Settings::InputSwitchAuto || !Settings::inputSwitchAvailable() ||
+      !m_coreProcess.isStarted()) {
+    return;
+  }
+  // Manual is the supported "auto is off for now" state: manual switching remains
+  // available, but the motion detector stops initiating swaps after the restart.
+  Settings::setValue(Settings::InputSwitch::Mode, Settings::InputSwitchManual);
+  Settings::save();
+  m_autoPaused = true;
+  if (m_autoPauseTimer != nullptr) {
+    m_autoPauseTimer->start(10 * 60 * 1000);
+  }
+  m_coreProcess.restart();
+  updateSwitchMenu();
+}
+
+void MainWindow::resumeAutoSwitch()
+{
+  if (!m_autoPaused) {
+    return;
+  }
+  m_autoPaused = false;
+  if (m_autoPauseTimer != nullptr) {
+    m_autoPauseTimer->stop();
+  }
+  Settings::setValue(Settings::InputSwitch::Mode, Settings::InputSwitchAuto);
+  Settings::save();
+  if (m_coreProcess.isStarted()) {
+    m_coreProcess.restart();
+  }
+  updateSwitchMenu();
+}
+
 void MainWindow::handleRoleSwap(const QString &role, const QString &data)
 {
+  if (!Settings::inputSwitchAvailable()) {
+    qWarning("role swap: ignored, input switching is turned off in settings");
+    return;
+  }
   if (!m_roleSwapRole.isEmpty()) {
     qWarning("role swap: ignoring a request, a swap is already in progress");
     return;

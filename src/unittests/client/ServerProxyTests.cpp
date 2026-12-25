@@ -390,7 +390,8 @@ void ServerProxyTests::parseHandshakeMessage_1_9_sendsPlatformOnce()
   stream.takeWritten();
 
   proxy.parseHandshake(reinterpret_cast<const uint8_t *>(kMsgEBad));
-  QCOMPARE(stream.takeWritten(), "DPLT" + protocolString(deskflow::localPlatformName()));
+  // DPLT is only sent after both peers negotiated kCapRoleSwap in the file-drag caps message.
+  QCOMPARE(stream.takeWritten(), std::string());
 
   proxy.parseHandshake(reinterpret_cast<const uint8_t *>(kMsgEBad));
   QCOMPARE(stream.takeWritten(), std::string());
@@ -404,7 +405,7 @@ void ServerProxyTests::requestRoleSwap_1_9_sendsSwapRequest()
   stream.takeWritten();
 
   proxy.requestRoleSwap("192.168.1.2,10.0.0.5");
-  QCOMPARE(stream.takeWritten(), "DSRQ" + protocolString("192.168.1.2,10.0.0.5"));
+  QCOMPARE(stream.takeWritten(), std::string());
 }
 
 QTEST_MAIN(ServerProxyTests)

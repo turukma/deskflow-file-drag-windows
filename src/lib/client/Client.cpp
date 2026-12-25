@@ -829,7 +829,16 @@ uint32_t Client::fileDragCapabilities() const
   // Background jobs use the same helper-independent capability handshake. They are
   // only meaningful on a role with a file-transfer manager (positive bits in platform).
   caps |= platform & (kCapJobs | kCapClipboardFiles);
+  if (Settings::inputSwitchAvailable()) {
+    caps |= kCapRoleSwap;
+  }
   return caps;
+}
+
+bool Client::roleSwapSupported() const
+{
+  using namespace deskflow::filedrag;
+  return m_server != nullptr && roleSwapAvailable(fileDragCapabilities(), m_server->fileDragPeerCapabilities());
 }
 
 void Client::fileTransferCapsChanged()
@@ -1111,9 +1120,20 @@ void Client::swapInfoReceived(uint32_t edges, const std::string &config)
 
 void Client::roleSwapAccepted() const
 {
+  if (m_swapConfig.empty()) {
+    LOG_WARN("ignoring role swap acceptance without a layout");
+    return;
+  }
   // the gui restarts this computer as the server, with the layout the server sent
   const auto config = QByteArray::fromStdString(m_swapConfig).toBase64();
   ipcSendToClient("roleSwap", QStringLiteral("server;%1").arg(QString::fromLatin1(config)));
+}
+
+void Client::roleSwapInvited() const
+{
+  if (m_events != nullptr) {
+    m_events->addEvent(Event(EventTypes::AppRoleSwapRequest, m_events->getSystemTarget()));
+  }
 }
 
 void Client::requestRoleSwap(const std::string &hosts)

@@ -48,6 +48,7 @@ private:
   bool parseMessage1_9(const uint8_t *code);
 
   uint32_t m_peerCaps = deskflow::filedrag::kCapNone;
+  uint32_t m_localCaps = deskflow::filedrag::kCapNone;
   bool m_sentCaps = false;
   bool m_sentPlatform = false;
 };

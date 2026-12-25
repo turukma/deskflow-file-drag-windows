@@ -130,6 +130,14 @@ int main(int argc, char **argv)
       [coreApp](const QString &computer) { coreApp->requestSwitchToComputer(computer.toStdString()); },
       Qt::DirectConnection
   );
+  QObject::connect(
+      ipcServer, &deskflow::core::ipc::CoreIpcServer::roleSwapRequested, coreApp, &App::requestRoleSwap,
+      Qt::DirectConnection
+  );
+  QObject::connect(
+      ipcServer, &deskflow::core::ipc::CoreIpcServer::roleSwapOfferRequested, coreApp, &App::inviteRoleSwap,
+      Qt::DirectConnection
+  );
   ipcServer->listen();
 
   QThread coreThread;

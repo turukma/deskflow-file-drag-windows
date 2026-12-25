@@ -72,6 +72,7 @@ const char *const kMsgDPlatform = "DPLT%s";
 const char *const kMsgDSwapInfo = "DSWI%1i%s";
 const char *const kMsgDSwapRequest = "DSRQ%s";
 const char *const kMsgDSwapGo = "DSGO";
+const char *const kMsgDSwapInvite = "DSIV";
 const char *const kMsgQInfo = "QINF";
 const char *const kMsgEIncompatible = "EICV%2i%2i";
 const char *const kMsgEBusy = "EBSY";

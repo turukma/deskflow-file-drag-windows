@@ -113,6 +113,12 @@ public:
   //! Handled on the event thread by ServerApp and ClientApp.
   void requestSwitchToComputer(const std::string &computer) const;
 
+  //! Ask the client core (from any thread) to request a server/client role swap.
+  void requestRoleSwap();
+
+  //! Ask a server core (from any thread) to invite its client to start a role swap.
+  void inviteRoleSwap();
+
   void updateExitCode(int errorCode)
   {
     m_exitCode = errorCode;

@@ -657,6 +657,24 @@ void CoreProcess::requestSwitchToComputer(const QString &computer)
   m_coreIpcClient->sendSwitchTo(computer);
 }
 
+void CoreProcess::requestRoleSwap()
+{
+  if (m_coreIpcClient == nullptr) {
+    qWarning("can't swap roles, not connected to the core");
+    return;
+  }
+  m_coreIpcClient->requestRoleSwap();
+}
+
+void CoreProcess::offerRoleSwap()
+{
+  if (m_coreIpcClient == nullptr) {
+    qWarning("can't hand over control, not connected to the core");
+    return;
+  }
+  m_coreIpcClient->offerRoleSwap();
+}
+
 void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString &args)
 {
   if (command == "connectionState") {

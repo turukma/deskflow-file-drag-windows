@@ -25,6 +25,27 @@ Settings *Settings::instance()
   return &m;
 }
 
+Settings::InputSwitchMode Settings::inputSwitchMode()
+{
+  switch (value(InputSwitch::Mode).toInt()) {
+  case InputSwitchManual:
+    return InputSwitchManual;
+  case InputSwitchAuto:
+    return InputSwitchAuto;
+  default:
+    return InputSwitchOff;
+  }
+}
+
+bool Settings::inputSwitchAvailable()
+{
+#ifdef Q_OS_WIN
+  return inputSwitchMode() != InputSwitchOff && value(Core::ProcessMode).value<ProcessMode>() == ProcessMode::Desktop;
+#else
+  return false;
+#endif
+}
+
 void Settings::setSettingsFile(const QString &settingsFile)
 {
   if (Settings::settingsFile() == settingsFile) {
@@ -350,6 +371,9 @@ QVariant Settings::defaultValue(const QString &key)
 
   if (key == Core::Port)
     return 24800;
+
+  if (key == InputSwitch::Mode)
+    return static_cast<int>(InputSwitchOff);
 
   if (key == Core::ProcessMode) {
 #ifdef Q_OS_WIN

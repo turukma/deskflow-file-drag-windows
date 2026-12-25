@@ -52,6 +52,8 @@ public:
 
   //! Ask the core to move the cursor to \p computer.
   void requestSwitchToComputer(const QString &computer);
+  void requestRoleSwap();
+  void offerRoleSwap();
 
   // getters
   Settings::CoreMode mode() const

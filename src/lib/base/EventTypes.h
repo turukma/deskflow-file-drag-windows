@@ -167,6 +167,10 @@ enum class EventTypes : uint32_t
   /// that leads to the server, asking for a role swap. No data.
   AppRoleSwapRequest,
 
+  /// Sent to the server app's system target when the local GUI asks the server to
+  /// invite its client to start a role swap. No data. Handled on the core thread.
+  AppRoleSwapInviteRequest,
+
   /// Sent to a client's event target when the server sent role swap information. No data.
   ClientSwapInfoReceived,
 

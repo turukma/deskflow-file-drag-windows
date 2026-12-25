@@ -1531,6 +1531,21 @@ extern const char *const kMsgDSwapRequest;
  */
 extern const char *const kMsgDSwapGo;
 
+/**
+ * @brief Server invites its client to request a role swap.
+ *
+ * **Message Code**: `"DSIV"`
+ * **Direction**: Server → Client
+ * **Format**: `"DSIV"`
+ *
+ * Used by the "hand control to the other computer" action. The client answers
+ * with the usual DSRQ (including its addresses), so the rest of the transaction
+ * is identical to a client-initiated swap.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDSwapInvite;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

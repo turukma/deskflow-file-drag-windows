@@ -86,6 +86,11 @@ public:
     inline static const auto ShowVersionInTitle = QStringLiteral("gui/showVersionInTitle");
     inline static const auto IgnoreMissingKeyboardLayouts = QStringLiteral("gui/ignoreMissingKeyboardLayouts");
   };
+  struct InputSwitch
+  {
+    //! Off (classic Deskflow), Manual (tray / hotkey role swap), Auto (local mouse motion)
+    inline static const auto Mode = QStringLiteral("inputSwitch/mode");
+  };
   struct Log
   {
     inline static const auto File = QStringLiteral("log/file");
@@ -188,6 +193,14 @@ public:
   };
   Q_ENUM(CoreMode)
 
+  enum InputSwitchMode
+  {
+    InputSwitchOff = 0,
+    InputSwitchManual = 1,
+    InputSwitchAuto = 2
+  };
+  Q_ENUM(InputSwitchMode)
+
   static Settings *instance();
   static void setSettingsFile(const QString &settingsFile = QString());
   static void setStateFile(const QString &stateFile = QString());
@@ -215,6 +228,8 @@ public:
   static void removeUnknownComputers(const QStringList &knownComputers);
   static QVariant computerDefaults(const QString &key);
   static QStringList knownComputers();
+  static InputSwitchMode inputSwitchMode();
+  static bool inputSwitchAvailable();
 
 Q_SIGNALS:
   void settingsChanged(const QString key);
@@ -270,6 +285,7 @@ private:
     , QStringLiteral("security")
     , QStringLiteral("server")
     , QStringLiteral("internalConfig")
+    , QStringLiteral("inputSwitch")
   };
 
   inline static const QStringList m_validKeys = {
@@ -314,6 +330,7 @@ private:
     , Gui::ShownServerFirstStartMessage
     , Gui::ShowVersionInTitle
     , Gui::IgnoreMissingKeyboardLayouts
+    , InputSwitch::Mode
     , Security::Certificate
     , Security::CheckPeers
     , Security::KeySize

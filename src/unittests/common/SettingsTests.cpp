@@ -77,6 +77,29 @@ void SettingsTests::checkValidSettings()
   }
 }
 
+void SettingsTests::inputSwitchModes()
+{
+  QCOMPARE(Settings::inputSwitchMode(), Settings::InputSwitchOff);
+
+  Settings::setValue(Settings::Core::ProcessMode, Settings::ProcessMode::Desktop);
+  Settings::setValue(Settings::InputSwitch::Mode, Settings::InputSwitchManual);
+  QCOMPARE(Settings::inputSwitchMode(), Settings::InputSwitchManual);
+  QVERIFY(Settings::inputSwitchAvailable());
+
+  Settings::setValue(Settings::InputSwitch::Mode, Settings::InputSwitchAuto);
+  QCOMPARE(Settings::inputSwitchMode(), Settings::InputSwitchAuto);
+
+  Settings::setValue(Settings::Core::ProcessMode, Settings::ProcessMode::Service);
+  QVERIFY(!Settings::inputSwitchAvailable());
+
+  Settings::setValue(Settings::InputSwitch::Mode, 99);
+  QCOMPARE(Settings::inputSwitchMode(), Settings::InputSwitchOff);
+  QVERIFY(!Settings::inputSwitchAvailable());
+
+  Settings::setValue(Settings::Core::ProcessMode, Settings::ProcessMode::Desktop);
+  Settings::setValue(Settings::InputSwitch::Mode, Settings::InputSwitchOff);
+}
+
 void SettingsTests::checkCleanComputerName()
 {
   const auto input = QStringLiteral("--!_ _-C@o#mpu$t%e^&*(r)= +Name\n[1]2|3?4--5>6<,7`~/8*90\\.lan--..    ..");

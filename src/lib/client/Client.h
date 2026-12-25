@@ -166,6 +166,8 @@ public:
 
   //! File drag capabilities of this computer (deskflow::filedrag::Capability)
   uint32_t fileDragCapabilities() const;
+  //! True when this session negotiated the optional two-way input role swap
+  bool roleSwapSupported() const;
 
   //@}
   //! @name file drag
@@ -214,6 +216,9 @@ public:
 
   //! Called by the server proxy when the server accepted a role swap.
   void roleSwapAccepted() const;
+
+  //! Called by the server proxy when the server asks this computer to start the request.
+  void roleSwapInvited() const;
 
   //! Ask the server to let this computer take over as server.
   void requestRoleSwap(const std::string &hosts);

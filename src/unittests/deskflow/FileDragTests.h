@@ -40,6 +40,7 @@ private Q_SLOTS:
   void readRejectsBadWatchAndOffer();
   void jobWireRejectsBadValues();
   void jobCapabilitiesRequireBothEnds();
+  void roleSwapCapabilityRequiresBothEnds();
   void reverseNeedsBothPeersNew_data();
   void reverseNeedsBothPeersNew();
 

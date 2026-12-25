@@ -16,4 +16,7 @@ private Q_SLOTS:
   void feed_awayFromEdge_resetsPush();
   void feed_pause_resetsPush();
   void feed_afterTrigger_staysQuiet();
+  void motionBurst_countsAcrossAxesWithinWindow();
+  void motionBurst_doesNotAccumulateSlowlyForever();
+  void motionBurst_afterTriggerStaysQuiet();
 };

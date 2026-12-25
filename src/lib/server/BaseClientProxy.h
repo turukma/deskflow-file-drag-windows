@@ -85,6 +85,12 @@ public:
     // do nothing
   }
 
+  //! Ask a 1.9+ client to start the usual role-swap request (its addresses follow).
+  virtual void roleSwapInvite()
+  {
+    // do nothing
+  }
+
   //@}
 
   // IComputer

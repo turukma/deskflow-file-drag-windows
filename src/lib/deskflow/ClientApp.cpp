@@ -239,7 +239,7 @@ void ClientApp::handleClientDisconnected()
 void ClientApp::startEdgePushDetector()
 {
   m_edgePushDetector.reset();
-  if (m_client == nullptr) {
+  if (m_client == nullptr || !Settings::inputSwitchAvailable() || !m_client->roleSwapSupported()) {
     return;
   }
 
@@ -259,7 +259,7 @@ void ClientApp::startEdgePushDetector()
 
 void ClientApp::requestRoleSwap()
 {
-  if (m_client == nullptr) {
+  if (m_client == nullptr || !Settings::inputSwitchAvailable() || !m_client->roleSwapSupported()) {
     return;
   }
 

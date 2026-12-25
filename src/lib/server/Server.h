@@ -231,6 +231,8 @@ public:
   computer as a client of it at one of \p hosts (comma separated).
   */
   void handleRoleSwapRequest(BaseClientProxy *client, const std::string &hosts);
+  //! Invite the only connected client to start a role-swap request (from the gui).
+  void inviteRoleSwap();
 
   //@}
 

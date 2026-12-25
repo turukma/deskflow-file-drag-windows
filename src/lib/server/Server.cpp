@@ -242,30 +242,32 @@ bool Server::setConfig(const ServerConfig &config)
     m_inputFilter->addFilterRule(rule);
   }
 
-  // a hotkey that always brings the cursor home, even when the computer it's on stops
-  // responding (e.g. it's showing a screen deskflow can't control): ctrl+alt+super+M,
-  // which is control+option+command+M on a mac.
-  {
-    IPlatformComputer::KeyInfo *key =
-        IPlatformComputer::KeyInfo::alloc('m', KeyModifierControl | KeyModifierAlt | KeyModifierSuper, 0, 0);
-    InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, key));
-    rule.adoptAction(new InputFilter::SwitchToComputerAction(m_events, getName(m_primaryClient)), true);
-    m_inputFilter->addFilterRule(rule);
-  }
-
-  // ctrl+alt+super+arrow moves the cursor to the computer on that side (control+option+command
-  // on a mac). a client watches the same keys on its own keyboard to take over as server.
-  {
-    using enum Direction;
-    const std::pair<KeyID, Direction> arrows[] = {
-        {kKeyLeft, Left}, {kKeyRight, Right}, {kKeyUp, Top}, {kKeyDown, Bottom}
-    };
-    for (const auto &[key, dir] : arrows) {
-      IPlatformComputer::KeyInfo *info =
-          IPlatformComputer::KeyInfo::alloc(key, KeyModifierControl | KeyModifierAlt | KeyModifierSuper, 0, 0);
-      InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, info));
-      rule.adoptAction(new InputFilter::SwitchInDirectionAction(m_events, dir), true);
+  if (Settings::inputSwitchAvailable()) {
+    // a hotkey that always brings the cursor home, even when the computer it's on stops
+    // responding (e.g. it's showing a screen deskflow can't control): ctrl+alt+super+M,
+    // which is control+option+command+M on a mac.
+    {
+      IPlatformComputer::KeyInfo *key =
+          IPlatformComputer::KeyInfo::alloc('m', KeyModifierControl | KeyModifierAlt | KeyModifierSuper, 0, 0);
+      InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, key));
+      rule.adoptAction(new InputFilter::SwitchToComputerAction(m_events, getName(m_primaryClient)), true);
       m_inputFilter->addFilterRule(rule);
+    }
+
+    // ctrl+alt+super+arrow moves the cursor to the computer on that side (control+option+command
+    // on a mac). a client watches the same keys on its own keyboard to take over as server.
+    {
+      using enum Direction;
+      const std::pair<KeyID, Direction> arrows[] = {
+          {kKeyLeft, Left}, {kKeyRight, Right}, {kKeyUp, Top}, {kKeyDown, Bottom}
+      };
+      for (const auto &[key, dir] : arrows) {
+        IPlatformComputer::KeyInfo *info =
+            IPlatformComputer::KeyInfo::alloc(key, KeyModifierControl | KeyModifierAlt | KeyModifierSuper, 0, 0);
+        InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, info));
+        rule.adoptAction(new InputFilter::SwitchInDirectionAction(m_events, dir), true);
+        m_inputFilter->addFilterRule(rule);
+      }
     }
   }
 
@@ -309,7 +311,6 @@ void Server::adoptClient(BaseClientProxy *client)
   ipcSendConnectionState(deskflow::core::ConnectionState::Connected);
   sendConnectedClientsIpc();
   notifyActiveComputer();
-  sendSwapInfo(client);
 
   // send configuration options to client
   sendOptions(client);
@@ -433,6 +434,21 @@ void Server::sendSwapInfo(BaseClientProxy *client) const
 
 void Server::handleRoleSwapRequest(BaseClientProxy *client, const std::string &hosts)
 {
+  if (!deskflow::filedrag::roleSwapAvailable(
+          fileDragLocalCapabilities(), client != nullptr ? client->fileDragPeerCapabilities() : 0
+      )) {
+    LOG_INFO("ignoring role swap request from \"%s\": capability not negotiated", getName(client).c_str());
+    return;
+  }
+  if (m_clients.size() != 2) {
+    LOG_INFO("ignoring role swap request: input switching requires exactly two computers");
+    return;
+  }
+  if (m_computer != nullptr && m_computer->getPlatformComputer() != nullptr &&
+      m_computer->getPlatformComputer()->fileTransferBusy()) {
+    LOG_INFO("ignoring role swap request: a file transfer is in progress");
+    return;
+  }
   // a swap restarts both computers' cores; ignore repeats while one is under way
   if (m_roleSwapPending && m_roleSwapTimer.getTime() < 10.0) {
     LOG_DEBUG("ignoring role swap request, a swap is already under way");
@@ -454,6 +470,37 @@ void Server::handleRoleSwapRequest(BaseClientProxy *client, const std::string &h
   client->roleSwapAccepted();
 }
 
+void Server::inviteRoleSwap()
+{
+  if (!Settings::inputSwitchAvailable()) {
+    return;
+  }
+  if (m_clients.size() != 2 || (m_roleSwapPending && m_roleSwapTimer.getTime() < 15.0)) {
+    LOG_INFO("role swap invite ignored: need exactly one connected client and no swap in progress");
+    return;
+  }
+  if (m_computer != nullptr && m_computer->getPlatformComputer() != nullptr &&
+      m_computer->getPlatformComputer()->fileTransferBusy()) {
+    LOG_INFO("role swap invite ignored: a file transfer is in progress");
+    return;
+  }
+  BaseClientProxy *client = nullptr;
+  for (const auto &[name, candidate] : m_clients) {
+    Q_UNUSED(name)
+    if (candidate != nullptr && candidate != m_primaryClient) {
+      client = candidate;
+      break;
+    }
+  }
+  if (client == nullptr ||
+      !deskflow::filedrag::roleSwapAvailable(fileDragLocalCapabilities(), client->fileDragPeerCapabilities())) {
+    LOG_INFO("role swap invite ignored: the client does not support it");
+    return;
+  }
+  LOG_INFO("inviting \"%s\" to take control", getName(client).c_str());
+  client->roleSwapInvite();
+}
+
 void Server::notifyActiveComputer() const
 {
   if (m_active == nullptr) {
@@ -471,7 +518,8 @@ void Server::notifyActiveComputer() const
 
   ipcSendActiveComputer(QString::fromStdString(active), QString::fromStdString(computers));
   for (const auto &[name, client] : m_clients) {
-    if (client != m_primaryClient) {
+    if (client != m_primaryClient &&
+        deskflow::filedrag::roleSwapAvailable(fileDragLocalCapabilities(), client->fileDragPeerCapabilities())) {
       client->activeComputerChanged(active, computers);
     }
   }
@@ -2286,7 +2334,11 @@ using deskflow::filedrag::Message;
 
 uint32_t Server::fileDragLocalCapabilities() const
 {
-  return m_primaryClient != nullptr ? m_primaryClient->fileDragCapabilities() : deskflow::filedrag::kCapNone;
+  uint32_t caps = m_primaryClient != nullptr ? m_primaryClient->fileDragCapabilities() : deskflow::filedrag::kCapNone;
+  if (Settings::inputSwitchAvailable()) {
+    caps |= deskflow::filedrag::kCapRoleSwap;
+  }
+  return caps;
 }
 
 void Server::fileTransferPeerCapsChanged()

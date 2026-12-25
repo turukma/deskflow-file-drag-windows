@@ -38,6 +38,7 @@ public:
   void activeComputerChanged(const std::string &active, const std::string &computers) override;
   void sendSwapInfo(uint32_t edges, const std::string &config) override;
   void roleSwapAccepted() override;
+  void roleSwapInvite() override;
 
 protected:
   bool parseHandshakeMessage(const uint8_t *code) override;
@@ -48,6 +49,7 @@ private:
   bool parseMessage1_9(const uint8_t *code);
 
   uint32_t m_peerCaps = deskflow::filedrag::kCapNone;
+  uint32_t m_localCaps = deskflow::filedrag::kCapNone;
   bool m_sentCaps = false;
   std::string m_platform;
 };

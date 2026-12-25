@@ -77,6 +77,16 @@ void CoreIpcServer::processCommand(QLocalSocket *clientSocket, const QString &co
     writeToClientSocket(clientSocket, activeComputerMessage());
     return;
   }
+  if (command == QStringLiteral("roleSwapRequest")) {
+    LOG_DEBUG("core ipc server got role swap request");
+    Q_EMIT roleSwapRequested();
+    return;
+  }
+  if (command == QStringLiteral("offerRoleSwap")) {
+    LOG_DEBUG("core ipc server got role swap offer");
+    Q_EMIT roleSwapOfferRequested();
+    return;
+  }
   LOG_WARN("core ipc server got unknown command: %s", command.toUtf8().constData());
 }
 

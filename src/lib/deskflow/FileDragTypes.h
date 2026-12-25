@@ -47,6 +47,8 @@ enum Capability : uint32_t
   kCapJobs = 1u << 3,
   /// Can exchange files through the file clipboard (CF_HDROP). Implies kCapJobs.
   kCapClipboardFiles = 1u << 4,
+  /// Can negotiate the server/client role swap (same 1.9 connection, new messages).
+  kCapRoleSwap = 1u << 5,
 };
 
 //! Bits that must be negotiated in addition to the original 1.9 capability bits
@@ -63,6 +65,12 @@ constexpr bool fileClipboardAvailable(uint32_t localCaps, uint32_t peerCaps)
 {
   return jobTransferAvailable(localCaps, peerCaps) && (localCaps & kCapClipboardFiles) != 0 &&
          (peerCaps & kCapClipboardFiles) != 0;
+}
+
+//! True when both peers can negotiate a switch of the input source
+constexpr bool roleSwapAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapRoleSwap) != 0 && (peerCaps & kCapRoleSwap) != 0;
 }
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps

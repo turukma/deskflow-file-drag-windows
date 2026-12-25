@@ -20,7 +20,10 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QFont>
+#include <QLabel>
 #include <QMessageBox>
+#include <QVBoxLayout>
 
 using namespace deskflow::gui;
 
@@ -34,6 +37,37 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
   ui->setupUi(this);
   layout()->addWidget(m_buttonBox);
   ui->tabWidget->setCurrentIndex(0);
+
+  auto *inputSwitchTab = new QWidget(this);
+  auto *inputSwitchLayout = new QVBoxLayout(inputSwitchTab);
+  auto *inputSwitchTitle = new QLabel(QStringLiteral("Переключение управления"), inputSwitchTab);
+  auto inputSwitchFont = inputSwitchTitle->font();
+  inputSwitchFont.setBold(true);
+  inputSwitchTitle->setFont(inputSwitchFont);
+  m_inputSwitchMode = new QComboBox(inputSwitchTab);
+  m_inputSwitchMode->setObjectName(QStringLiteral("comboInputSwitchMode"));
+  m_inputSwitchMode->addItem(
+      QStringLiteral("Выкл. — классический Deskflow (управляет только сервер)"), Settings::InputSwitchOff
+  );
+  m_inputSwitchMode->addItem(QStringLiteral("Вручную — кнопка в трее и горячие клавиши"), Settings::InputSwitchManual);
+  m_inputSwitchMode->addItem(
+      QStringLiteral("Автоматически — управляет тот ПК, где двинулась своя мышь"), Settings::InputSwitchAuto
+  );
+  auto *inputSwitchHint = new QLabel(
+      QStringLiteral(
+          "В ручном режиме: в трее доступна команда «Забрать управление», а на клиенте работают "
+          "Ctrl+Alt+Win+M и Ctrl+Alt+Win+стрелка в сторону второго ПК. "
+          "В автоматическом режиме добавлено переключение по движению физической мыши. "
+          "Нужны одинаково обновлённые ПК, режим Desktop и ровно два компьютера."
+      ),
+      inputSwitchTab
+  );
+  inputSwitchHint->setWordWrap(true);
+  inputSwitchLayout->addWidget(inputSwitchTitle);
+  inputSwitchLayout->addWidget(m_inputSwitchMode);
+  inputSwitchLayout->addWidget(inputSwitchHint);
+  inputSwitchLayout->addStretch(1);
+  ui->tabWidget->insertTab(1, inputSwitchTab, QStringLiteral("Управление"));
 
   // these are enabled by the control next to them
   ui->lineCommandEnter->setEnabled(false);
@@ -125,6 +159,7 @@ void SettingsDialog::initConnections() const
   connect(ui->comboInterface, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->comboTlsKeyLength, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->comboLanguage, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(m_inputSwitchMode, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->rbAutoHide, &QRadioButton::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->cbPreventSleep, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->rbCloseToTray, &QRadioButton::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
@@ -242,6 +277,7 @@ void SettingsDialog::accept()
   Settings::setValue(Settings::Core::EnableExitCommand, ui->cbRunExitCommand->isChecked());
   Settings::setValue(Settings::Core::ComputerEnterCommand, ui->lineCommandEnter->text());
   Settings::setValue(Settings::Core::ComputerExitCommand, ui->lineCommandExit->text());
+  Settings::setValue(Settings::InputSwitch::Mode, m_inputSwitchMode->currentData().toInt());
 
   Settings::ProcessMode mode;
   if (ui->groupService->isChecked())
@@ -270,6 +306,7 @@ void SettingsDialog::loadFromConfig()
   ui->cbRunExitCommand->setChecked(Settings::value(Settings::Core::EnableExitCommand).toBool());
   ui->lineCommandEnter->setText(Settings::value(Settings::Core::ComputerEnterCommand).toString());
   ui->lineCommandExit->setText(Settings::value(Settings::Core::ComputerExitCommand).toString());
+  m_inputSwitchMode->setCurrentIndex(m_inputSwitchMode->findData(static_cast<int>(Settings::inputSwitchMode())));
 
   const auto processMode = Settings::value(Settings::Core::ProcessMode).value<Settings::ProcessMode>();
   ui->groupService->setChecked(processMode == Settings::ProcessMode::Service);
@@ -390,6 +427,7 @@ void SettingsDialog::updateControls()
   ui->cbRunExitCommand->setEnabled(writable);
   ui->lineCommandEnter->setEnabled(writable && ui->cbRunEnterCommand->isChecked());
   ui->lineCommandExit->setEnabled(writable && ui->cbRunExitCommand->isChecked());
+  m_inputSwitchMode->setEnabled(writable && !serviceChecked && deskflow::platform::isWindows());
 
   // Portable mode only ever applies to Windows.
   // Daemon options should only be available on Windows when *not* in portable mode.
@@ -448,6 +486,7 @@ bool SettingsDialog::isModified() const
 
   if (!ignoreInterface)
     modified = modified || ui->comboInterface->currentText() != Settings::value(Settings::Core::Interface).toString();
+  modified = modified || (m_inputSwitchMode->currentData().toInt() != static_cast<int>(Settings::inputSwitchMode()));
   return modified;
 }
 
@@ -480,7 +519,8 @@ bool SettingsDialog::isDefault() const
       (ui->lineCommandExit->text() == Settings::defaultValue(Settings::Core::ComputerExitCommand).toString()) &&
       (ui->cbRunEnterCommand->isChecked() == Settings::defaultValue(Settings::Core::EnableEnterCommand).toBool()) &&
       (ui->cbRunExitCommand->isChecked() == Settings::defaultValue(Settings::Core::EnableExitCommand).toBool()) &&
-      (ui->comboLanguage->currentText() == "English")
+      (ui->comboLanguage->currentText() == "English") &&
+      (m_inputSwitchMode->currentData().toInt() == static_cast<int>(Settings::InputSwitchOff))
   );
 }
 
@@ -524,6 +564,7 @@ void SettingsDialog::resetToDefault()
   ui->lblDebugWarning->setVisible(false);
 
   ui->comboInterface->setCurrentIndex(0);
+  m_inputSwitchMode->setCurrentIndex(m_inputSwitchMode->findData(static_cast<int>(Settings::InputSwitchOff)));
 
   qDebug() << "reset to default values";
   updateControls();

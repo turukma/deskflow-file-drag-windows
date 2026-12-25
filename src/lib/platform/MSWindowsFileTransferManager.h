@@ -70,6 +70,8 @@ public:
   //! Latest snapshots in the same JSON shape the GUI receives (useful for diagnostics/tests)
   QString statusSnapshotJson() const;
   QString jobsSnapshotJson() const;
+  //! True while any background file transfer is not in a terminal state
+  bool hasActiveJobs() const;
 
 private:
   struct Impl;

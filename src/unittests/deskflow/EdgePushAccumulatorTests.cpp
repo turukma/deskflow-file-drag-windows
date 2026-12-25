@@ -88,4 +88,32 @@ void EdgePushAccumulatorTests::feed_afterTrigger_staysQuiet()
   QVERIFY(push.feed(200, 0, atRight(), now += 5s));
 }
 
+void EdgePushAccumulatorTests::motionBurst_countsAcrossAxesWithinWindow()
+{
+  deskflow::MotionBurstAccumulator motion(100);
+  auto now = deskflow::MotionBurstAccumulator::Clock::now();
+  QVERIFY(!motion.feed(30, 20, now));
+  QVERIFY(!motion.feed(-20, 20, now += 20ms));
+  QVERIFY(motion.feed(5, 5, now += 20ms));
+}
+
+void EdgePushAccumulatorTests::motionBurst_doesNotAccumulateSlowlyForever()
+{
+  deskflow::MotionBurstAccumulator motion(100);
+  auto now = deskflow::MotionBurstAccumulator::Clock::now();
+  // Every event is close to the previous one, but the burst itself is older than its window.
+  for (int i = 0; i < 20; ++i) {
+    QVERIFY(!motion.feed(2, 0, now += 20ms));
+  }
+}
+
+void EdgePushAccumulatorTests::motionBurst_afterTriggerStaysQuiet()
+{
+  deskflow::MotionBurstAccumulator motion(100);
+  auto now = deskflow::MotionBurstAccumulator::Clock::now();
+  QVERIFY(motion.feed(100, 0, now));
+  QVERIFY(!motion.feed(100, 0, now += 1s));
+  QVERIFY(motion.feed(100, 0, now += 5s));
+}
+
 QTEST_MAIN(EdgePushAccumulatorTests)

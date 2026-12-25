@@ -1719,3 +1719,13 @@ QString MSWindowsFileTransferManager::jobsSnapshotJson() const
 {
   return QString::fromUtf8(QJsonDocument(m_impl->jobsSnapshot).toJson(QJsonDocument::Compact));
 }
+
+bool MSWindowsFileTransferManager::hasActiveJobs() const
+{
+  for (const auto &job : m_impl->jobs) {
+    if (job != nullptr && !isTerminal(job->phase)) {
+      return true;
+    }
+  }
+  return false;
+}
