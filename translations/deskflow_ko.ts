@@ -571,16 +571,8 @@ Do you want to connect to the server?
         <translation>연결 해제</translation>
     </message>
     <message>
-        <source>In use: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Switch to %1</source>
-        <translation type="unfinished">%1(으)로 전환</translation>
-    </message>
-    <message>
-        <source>%1 - in use: %2</source>
-        <translation type="unfinished"></translation>
+        <translation type="obsolete">%1(으)로 전환</translation>
     </message>
     <message>
         <source>&lt;p&gt;Failed to connect to the server &apos;%1&apos;.&lt;/p&gt;&lt;p&gt;A Client with your name is already connected to the server.&lt;/p&gt;Please ensure that you&apos;re using a unique name and that only a single instance of the client process is running.&lt;/p&gt;</source>

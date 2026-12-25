@@ -31,6 +31,7 @@ class QLabel;
 class QTimer;
 class QMenu;
 class QLocalServer;
+class QPushButton;
 
 class DeskflowApplication;
 class FileTransferCenter;
@@ -102,6 +103,8 @@ private:
   void openAboutDialog();
   void openGetNewVersionUrl() const;
   void openSettings();
+  void openInputSwitchSettings();
+  void openSettingsTab(int tabIndex);
   void startCore();
   void stopCore();
   bool saveServerConfig();
@@ -123,6 +126,8 @@ private:
   void handleActiveComputerChanged(const QString &active, const QStringList &computers);
   void updateSwitchMenu();
   void setupActiveComputerBar();
+  void setupInputSwitchBar();
+  void updateInputSwitchBar();
   void handleRoleSwap(const QString &role, const QString &data);
   void pauseAutoSwitch();
   void resumeAutoSwitch();
@@ -212,6 +217,9 @@ private:
   QLabel *m_activeComputerIcon = nullptr;
   QLabel *m_activeComputerLabel = nullptr;
   QHBoxLayout *m_activeComputerButtons = nullptr;
+  QWidget *m_inputSwitchBar = nullptr;
+  QPushButton *m_inputSwitchSettingsButton = nullptr;
+  QPushButton *m_roleSwitchButton = nullptr;
   QLocalServer *m_guiDupeChecker = nullptr;
   deskflow::gui::ipc::DaemonIpcClient *m_daemonIpcClient = nullptr;
 
@@ -222,6 +230,7 @@ private:
   QMenu *m_menuFile = nullptr;
   QMenu *m_menuEdit = nullptr;
   QMenu *m_menuView = nullptr;
+  QMenu *m_menuControl = nullptr;
   QMenu *m_menuHelp = nullptr;
 
   // Window Actions
@@ -238,6 +247,7 @@ private:
   QAction *m_actionFileTransfers = nullptr;
   QAction *m_actionTakeControl = nullptr;
   QAction *m_actionPauseAuto = nullptr;
+  QAction *m_actionInputSwitchSettings = nullptr;
 
   // Network monitoring
   NetworkMonitor *m_networkMonitor = nullptr;

@@ -27,7 +27,7 @@
 
 using namespace deskflow::gui;
 
-SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig)
+SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig, int startTab)
     : QDialog(parent),
       ui{std::make_unique<Ui::SettingsDialog>()},
       m_serverConfig(serverConfig),
@@ -40,24 +40,27 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
 
   auto *inputSwitchTab = new QWidget(this);
   auto *inputSwitchLayout = new QVBoxLayout(inputSwitchTab);
-  auto *inputSwitchTitle = new QLabel(QStringLiteral("Переключение управления"), inputSwitchTab);
+  auto *inputSwitchTitle = new QLabel(QStringLiteral("Быстрая смена сервера"), inputSwitchTab);
   auto inputSwitchFont = inputSwitchTitle->font();
   inputSwitchFont.setBold(true);
   inputSwitchTitle->setFont(inputSwitchFont);
   m_inputSwitchMode = new QComboBox(inputSwitchTab);
   m_inputSwitchMode->setObjectName(QStringLiteral("comboInputSwitchMode"));
   m_inputSwitchMode->addItem(
-      QStringLiteral("Выкл. — классический Deskflow (управляет только сервер)"), Settings::InputSwitchOff
+      QStringLiteral("Выкл. — обычный Deskflow (управляет только сервер)"), Settings::InputSwitchOff
   );
-  m_inputSwitchMode->addItem(QStringLiteral("Вручную — кнопка в трее и горячие клавиши"), Settings::InputSwitchManual);
   m_inputSwitchMode->addItem(
-      QStringLiteral("Автоматически — управляет тот ПК, где двинулась своя мышь"), Settings::InputSwitchAuto
+      QStringLiteral("Вручную — кнопка в главном окне / трее и горячие клавиши"), Settings::InputSwitchManual
+  );
+  m_inputSwitchMode->addItem(
+      QStringLiteral("Автоматически — по движению местной мыши на клиенте"), Settings::InputSwitchAuto
   );
   auto *inputSwitchHint = new QLabel(
       QStringLiteral(
-          "В ручном режиме: в трее доступна команда «Забрать управление», а на клиенте работают "
-          "Ctrl+Alt+Win+M и Ctrl+Alt+Win+стрелка в сторону второго ПК. "
-          "В автоматическом режиме добавлено переключение по движению физической мыши. "
+          "В ручном режиме в главном окне и трее доступны кнопки «Забрать управление сюда» и "
+          "«Отдать управление»; на клиенте также работают Ctrl+Alt+Win+M и Ctrl+Alt+Win+стрелка "
+          "в сторону второго ПК. В автоматическом режиме добавляется переключение по движению "
+          "физической мыши. "
           "Нужны одинаково обновлённые ПК, режим Desktop и ровно два компьютера."
       ),
       inputSwitchTab
@@ -67,7 +70,7 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
   inputSwitchLayout->addWidget(m_inputSwitchMode);
   inputSwitchLayout->addWidget(inputSwitchHint);
   inputSwitchLayout->addStretch(1);
-  ui->tabWidget->insertTab(1, inputSwitchTab, QStringLiteral("Управление"));
+  ui->tabWidget->insertTab(1, inputSwitchTab, QStringLiteral("Смена сервера"));
 
   // these are enabled by the control next to them
   ui->lineCommandEnter->setEnabled(false);
@@ -109,6 +112,9 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
 
   loadFromConfig();
   logLevelChanged();
+  if (startTab > 0 && startTab < ui->tabWidget->count()) {
+    ui->tabWidget->setCurrentIndex(startTab);
+  }
 
   adjustSize();
   QApplication::processEvents();

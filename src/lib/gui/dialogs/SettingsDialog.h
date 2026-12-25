@@ -24,7 +24,7 @@ class SettingsDialog : public QDialog
 
 public:
   void extracted();
-  SettingsDialog(QWidget *parent, const ServerConfig &serverConfig);
+  SettingsDialog(QWidget *parent, const ServerConfig &serverConfig, int startTab = 0);
   ~SettingsDialog() override;
 
 Q_SIGNALS:

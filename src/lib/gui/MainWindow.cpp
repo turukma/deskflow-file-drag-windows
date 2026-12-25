@@ -77,6 +77,7 @@ MainWindow::MainWindow()
       m_menuFile{new QMenu(this)},
       m_menuEdit{new QMenu(this)},
       m_menuView{new QMenu(this)},
+      m_menuControl{new QMenu(this)},
       m_menuHelp{new QMenu(this)},
       m_actionAbout{new QAction(this)},
       m_actionMinimize{new QAction(this)},
@@ -91,10 +92,12 @@ MainWindow::MainWindow()
       m_actionFileTransfers{new QAction(this)},
       m_actionTakeControl{new QAction(this)},
       m_actionPauseAuto{new QAction(this)},
+      m_actionInputSwitchSettings{new QAction(this)},
       m_networkMonitor{new NetworkMonitor(this)}
 {
   ui->setupUi(this);
   setupActiveComputerBar();
+  setupInputSwitchBar();
 
   setWindowIcon(QIcon::fromTheme(kRevFqdnName));
 
@@ -143,6 +146,8 @@ MainWindow::MainWindow()
   m_actionPauseAuto->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-pause")));
   m_actionPauseAuto->setMenuRole(QAction::NoRole);
   m_actionPauseAuto->setVisible(false);
+  m_actionInputSwitchSettings->setIcon(QIcon::fromTheme(QStringLiteral("configure")));
+  m_actionInputSwitchSettings->setMenuRole(QAction::NoRole);
 
   // Setup the Instance Checking
   // In case of a previous crash remove first
@@ -284,6 +289,7 @@ void MainWindow::connectSlots()
   connect(m_actionTrayQuit, &QAction::triggered, this, &MainWindow::close);
   connect(m_actionRestore, &QAction::triggered, this, &MainWindow::showAndActivate);
   connect(m_actionSettings, &QAction::triggered, this, &MainWindow::openSettings);
+  connect(m_actionInputSwitchSettings, &QAction::triggered, this, &MainWindow::openInputSwitchSettings);
   connect(m_actionStartCore, &QAction::triggered, this, &MainWindow::startCore);
   connect(m_actionRestartCore, &QAction::triggered, this, &MainWindow::resetCore);
   connect(m_actionStopCore, &QAction::triggered, this, &MainWindow::stopCore);
@@ -507,7 +513,17 @@ void MainWindow::openGetNewVersionUrl() const
 
 void MainWindow::openSettings()
 {
-  auto dialog = SettingsDialog(this, m_serverConfig);
+  openSettingsTab(0);
+}
+
+void MainWindow::openInputSwitchSettings()
+{
+  openSettingsTab(1);
+}
+
+void MainWindow::openSettingsTab(int tabIndex)
+{
+  auto dialog = SettingsDialog(this, m_serverConfig, tabIndex);
 
   connect(&dialog, &SettingsDialog::requestRemoveAllSettings, this, &MainWindow::clearSettings, Qt::UniqueConnection);
   if (dialog.exec() == QDialog::Accepted) {
@@ -521,6 +537,7 @@ void MainWindow::openSettings()
     disconnect(&dialog, &SettingsDialog::requestRemoveAllSettings, nullptr, nullptr);
 
     applyConfig();
+    updateSwitchMenu();
 
     if (m_coreProcess.isStarted()) {
       m_coreProcess.restart();
@@ -717,6 +734,11 @@ void MainWindow::createMenuBar()
   m_menuView->addAction(m_actionFileTransfers);
   m_menuView->addAction(m_logDock->toggleViewAction());
 
+  m_menuControl->addAction(m_actionTakeControl);
+  m_menuControl->addAction(m_actionPauseAuto);
+  m_menuControl->addSeparator();
+  m_menuControl->addAction(m_actionInputSwitchSettings);
+
   m_menuHelp->addAction(m_actionAbout);
   m_menuHelp->addAction(m_actionShowHelp);
 
@@ -724,6 +746,7 @@ void MainWindow::createMenuBar()
   menuBar->addMenu(m_menuFile);
   menuBar->addMenu(m_menuEdit);
   menuBar->addMenu(m_menuView);
+  menuBar->addMenu(m_menuControl);
   menuBar->addMenu(m_menuHelp);
 
   setMenuBar(menuBar);
@@ -786,9 +809,9 @@ void MainWindow::updateSwitchMenu()
   m_actionTakeControl->setVisible(canTakeControl);
   m_actionTakeControl->setEnabled(canTakeControl);
   if (mode == Settings::CoreMode::Server) {
-    m_actionTakeControl->setText(QStringLiteral("Отдать управление второму компьютеру"));
+    m_actionTakeControl->setText(QStringLiteral("Отдать управление (сервером станет другой ПК)"));
   } else {
-    m_actionTakeControl->setText(QStringLiteral("Забрать управление на этом компьютере"));
+    m_actionTakeControl->setText(QStringLiteral("Забрать управление сюда (стать сервером)"));
   }
   const bool canPauseAuto =
       m_autoPaused || (Settings::inputSwitchMode() == Settings::InputSwitchAuto && Settings::inputSwitchAvailable() &&
@@ -799,6 +822,7 @@ void MainWindow::updateSwitchMenu()
       m_autoPaused ? QStringLiteral("Возобновить автоматическое управление")
                    : QStringLiteral("Приостановить авто на 10 минут")
   );
+  updateInputSwitchBar();
 
   // nothing to switch between until another computer is connected
   if (m_activeComputer.isEmpty() || m_computers.size() < 2)
@@ -815,14 +839,15 @@ void MainWindow::updateSwitchMenu()
       activePlatform = entry.section('|', 1);
   }
 
-  auto *header = new QAction(tr("In use: %1").arg(describe(m_activeComputer, activePlatform)), m_trayMenu);
+  auto *header =
+      new QAction(QStringLiteral("Курсор сейчас на: %1").arg(describe(m_activeComputer, activePlatform)), m_trayMenu);
   header->setEnabled(false);
   m_switchActions.append(header);
 
   for (const auto &entry : std::as_const(m_computers)) {
     const auto name = entry.section('|', 0, 0);
     const auto platform = entry.section('|', 1);
-    auto *action = new QAction(tr("Switch to %1").arg(describe(name, platform)), m_trayMenu);
+    auto *action = new QAction(QStringLiteral("Перевести курсор на %1").arg(describe(name, platform)), m_trayMenu);
     action->setCheckable(true);
     action->setChecked(name == m_activeComputer);
     connect(action, &QAction::triggered, this, [this, action, name] {
@@ -901,33 +926,18 @@ void MainWindow::handleRoleSwap(const QString &role, const QString &data)
     ui->rbModeClient->setChecked(true);
   } else if (role == QStringLiteral("server")) {
     qInfo("role swap: becoming the server");
-    // our own layout will do only if it already has every connected computer; a computer that
-    // was only ever a client doesn't, so it uses the layout the old server sent
-    bool ownLayoutFits = !m_computers.isEmpty();
-    for (const auto &entry : std::as_const(m_computers)) {
-      const auto name = entry.section('|', 0, 0);
-      const auto &computers = std::as_const(m_serverConfig).computers();
-      const bool known = std::any_of(computers.begin(), computers.end(), [&name](const auto &computer) {
-        return !computer.isNull() && (computer.name() == name || computer.aliases().contains(name));
-      });
-      ownLayoutFits = ownLayoutFits && known;
+    // The old server's layout is authoritative: it contains the current
+    // positions and edge links of both screens. Always use the received copy,
+    // even if our own (possibly stale) layout has the same computer names.
+    const auto path = writeSwapConfig(data);
+    if (path.isEmpty()) {
+      // don't stop being a client: the server only gives up its role once we disconnect
+      qWarning("role swap: no usable layout to become the server with, not swapping");
+      return;
     }
-
-    if (ownLayoutFits) {
-      // undo an earlier swap's borrowed layout
-      if (Settings::value(Settings::Server::ExternalConfigFile).toString().endsWith(kSwapConfigName))
-        Settings::setValue(Settings::Server::ExternalConfig, false);
-    } else {
-      const auto path = writeSwapConfig(data);
-      if (path.isEmpty()) {
-        // don't stop being a client: the server only gives up its role once we disconnect
-        qWarning("role swap: no usable layout to become the server with, not swapping");
-        return;
-      }
-      Settings::setValue(Settings::Server::ExternalConfig, true);
-      Settings::setValue(Settings::Server::ExternalConfigFile, path);
-      qInfo().noquote() << "role swap: using the old server's layout from" << path;
-    }
+    Settings::setValue(Settings::Server::ExternalConfig, true);
+    Settings::setValue(Settings::Server::ExternalConfigFile, path);
+    qInfo().noquote() << "role swap: using the layout received from the old server" << path;
     // the core takes the list of computers from the settings, not the layout file: a computer
     // that was only ever a client has none, so add every connected computer
     for (const auto &entry : std::as_const(m_computers)) {
@@ -1110,11 +1120,12 @@ void MainWindow::updateActiveComputerBar()
         );
         pixmap.setDevicePixelRatio(ratio);
         m_activeComputerIcon->setPixmap(pixmap);
-        m_activeComputerLabel->setText(tr("In use: %1").arg(describe(name, platform)));
+        m_activeComputerLabel->setText(QStringLiteral("Курсор сейчас на: %1").arg(describe(name, platform)));
         continue;
       }
 
-      auto *button = new QPushButton(tr("Switch to %1").arg(describe(name, platform)), m_activeComputerBar);
+      auto *button =
+          new QPushButton(QStringLiteral("Перевести курсор на %1").arg(describe(name, platform)), m_activeComputerBar);
       connect(button, &QPushButton::clicked, this, [this, name] {
         qInfo().noquote() << "switch to computer requested from main window:" << name;
         m_coreProcess.requestSwitchToComputer(name);
@@ -1135,6 +1146,63 @@ void MainWindow::updateActiveComputerBar()
     adjustSize();
     setFixedSize(size());
   }
+}
+
+void MainWindow::setupInputSwitchBar()
+{
+  m_inputSwitchBar = new QWidget(this);
+  auto *layout = new QHBoxLayout(m_inputSwitchBar);
+  layout->setContentsMargins(3, 2, 3, 2);
+
+  m_inputSwitchSettingsButton = new QPushButton(m_inputSwitchBar);
+  m_inputSwitchSettingsButton->setObjectName(QStringLiteral("btnInputSwitchSettings"));
+  m_inputSwitchSettingsButton->setToolTip(
+      QStringLiteral("Открыть настройки быстрой смены сервера: выкл., вручную или автоматически.")
+  );
+  layout->addWidget(m_inputSwitchSettingsButton);
+  layout->addStretch();
+
+  m_roleSwitchButton = new QPushButton(m_inputSwitchBar);
+  m_roleSwitchButton->setObjectName(QStringLiteral("btnRoleSwitch"));
+  m_roleSwitchButton->setToolTip(QStringLiteral(
+      "Сменить сервер: роли компьютеров поменяются, оба ядра перезапустятся. "
+      "В отличие от «Перевести курсор на …», меняется тот ПК, к которому подключена мышь и клавиатура."
+  ));
+  m_roleSwitchButton->hide();
+  layout->addWidget(m_roleSwitchButton);
+
+  connect(m_inputSwitchSettingsButton, &QPushButton::clicked, this, &MainWindow::openInputSwitchSettings);
+  connect(m_roleSwitchButton, &QPushButton::clicked, m_actionTakeControl, &QAction::trigger);
+
+  if (auto *mainLayout = qobject_cast<QBoxLayout *>(centralWidget()->layout()); mainLayout != nullptr) {
+    mainLayout->insertWidget(1, m_inputSwitchBar);
+  }
+  updateInputSwitchBar();
+}
+
+void MainWindow::updateInputSwitchBar()
+{
+  if (m_inputSwitchBar == nullptr || m_inputSwitchSettingsButton == nullptr || m_roleSwitchButton == nullptr) {
+    return;
+  }
+
+  QString modeName;
+  switch (Settings::inputSwitchMode()) {
+  case Settings::InputSwitchManual:
+    modeName = QStringLiteral("вручную");
+    break;
+  case Settings::InputSwitchAuto:
+    modeName = QStringLiteral("автоматически");
+    break;
+  default:
+    modeName = QStringLiteral("выключена");
+    break;
+  }
+  m_inputSwitchSettingsButton->setText(QStringLiteral("Быстрая смена сервера: %1 — настроить…").arg(modeName));
+
+  m_roleSwitchButton->setVisible(m_actionTakeControl->isVisible());
+  m_roleSwitchButton->setEnabled(m_actionTakeControl->isEnabled());
+  m_roleSwitchButton->setText(m_actionTakeControl->text());
 }
 
 bool MainWindow::setActiveComputerTrayIcon()
@@ -1172,7 +1240,7 @@ bool MainWindow::setActiveComputerTrayIcon()
 
   const auto label = platformLabel(platform);
   m_trayIcon->setToolTip(
-      tr("%1 - in use: %2")
+      QStringLiteral("%1 — курсор сейчас на: %2")
           .arg(kAppName, label.isEmpty() ? m_activeComputer : QStringLiteral("%1 (%2)").arg(m_activeComputer, label))
   );
   return true;
@@ -1582,6 +1650,7 @@ void MainWindow::updateText()
   m_menuFile->setTitle(tr("&File"));
   m_menuEdit->setTitle(tr("&Edit"));
   m_menuView->setTitle(tr("&View"));
+  m_menuControl->setTitle(QStringLiteral("Управление"));
   m_menuHelp->setTitle(tr("&Help"));
 
   m_actionMinimize->setText(tr("&Minimize to tray"));
@@ -1598,6 +1667,7 @@ void MainWindow::updateText()
 
   m_actionShowHelp->setText(tr("View &Help"));
   m_actionFileTransfers->setText(tr("File &transfers..."));
+  m_actionInputSwitchSettings->setText(QStringLiteral("Быстрая смена сервера…"));
 
   //: start / restart core shortcut
   m_actionStartCore->setShortcut(QKeySequence(tr("Ctrl+S")));
