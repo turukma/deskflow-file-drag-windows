@@ -19,6 +19,8 @@ add_library(${target} STATIC
   ActiveComputerIcon.h
   ComputerSetupModel.cpp
   ComputerSetupModel.h
+  CursorArrivalEffect.cpp
+  CursorArrivalEffect.h
   Diagnostic.cpp
   Diagnostic.h
   FileTail.cpp

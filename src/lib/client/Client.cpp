@@ -836,6 +836,7 @@ uint32_t Client::fileDragCapabilities() const
   if (Settings::cursorWarningsAvailable()) {
     caps |= kCapCursorLock;
     caps |= kCapCursorBubble;
+    caps |= kCapCursorArrival;
   }
   return caps;
 }
@@ -1126,6 +1127,11 @@ void Client::cursorLockChanged(bool locked) const
 void Client::cursorLockBlocked() const
 {
   ipcSendTransientToClient(QStringLiteral("cursorLockBlocked"));
+}
+
+void Client::cursorArrival() const
+{
+  ipcSendTransientToClient(QStringLiteral("cursorArrival"));
 }
 
 void Client::swapInfoReceived(uint32_t edges, const std::string &config)

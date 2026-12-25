@@ -55,6 +55,8 @@ enum Capability : uint32_t
   kCapCursorBubble = 1u << 7,
   /// Can handle DSWR cursor-switch requests independently of role swapping.
   kCapCursorSwitch = 1u << 8,
+  /// Can show the short cursor-arrival sparkle (DSAE) sent after a deliberate jump.
+  kCapCursorArrival = 1u << 9,
 };
 
 //! Bits that must be negotiated in addition to the original 1.9 capability bits
@@ -95,6 +97,12 @@ constexpr bool cursorBubbleAvailable(uint32_t localCaps, uint32_t peerCaps)
 constexpr bool cursorSwitchAvailable(uint32_t localCaps, uint32_t peerCaps)
 {
   return (localCaps & kCapCursorSwitch) != 0 && (peerCaps & kCapCursorSwitch) != 0;
+}
+
+//! True when both peers can show the cursor-arrival effect (DSAE)
+constexpr bool cursorArrivalAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapCursorArrival) != 0 && (peerCaps & kCapCursorArrival) != 0;
 }
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps

@@ -34,6 +34,7 @@ class QLocalServer;
 class QPushButton;
 class QFrame;
 class ScrollLockBubble;
+class CursorArrivalEffect;
 
 class DeskflowApplication;
 class FileTransferCenter;
@@ -133,6 +134,7 @@ private:
   void setupCursorLockBanner();
   void handleCursorLockChanged(bool locked);
   void showCursorLockBubble();
+  void showCursorArrivalEffect();
   void handleRoleSwap(const QString &role, const QString &data);
   void pauseAutoSwitch();
   void resumeAutoSwitch();
@@ -229,6 +231,7 @@ private:
   QFrame *m_cursorLockBanner = nullptr;
   bool m_cursorLocked = false;
   ScrollLockBubble *m_cursorLockBubble = nullptr;
+  CursorArrivalEffect *m_cursorArrivalEffect = nullptr;
   QLocalServer *m_guiDupeChecker = nullptr;
   deskflow::gui::ipc::DaemonIpcClient *m_daemonIpcClient = nullptr;
 

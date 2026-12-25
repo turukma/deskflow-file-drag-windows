@@ -25,6 +25,7 @@
 #include "common/Settings.h"
 #include "common/UrlConstants.h"
 #include "common/VersionInfo.h"
+#include "gui/CursorArrivalEffect.h"
 #include "gui/FileTransferCenter.h"
 #include "gui/Messages.h"
 #include "gui/ScrollLockBubble.h"
@@ -105,6 +106,8 @@ MainWindow::MainWindow()
   setupCursorLockBanner();
   m_cursorLockBubble = new ScrollLockBubble();
   connect(this, &QObject::destroyed, m_cursorLockBubble, &QObject::deleteLater);
+  m_cursorArrivalEffect = new CursorArrivalEffect();
+  connect(this, &QObject::destroyed, m_cursorArrivalEffect, &QObject::deleteLater);
 
   setWindowIcon(QIcon::fromTheme(kRevFqdnName));
 
@@ -324,6 +327,7 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::activeComputerChanged, this, &MainWindow::handleActiveComputerChanged);
   connect(&m_coreProcess, &CoreProcess::cursorLockChanged, this, &MainWindow::handleCursorLockChanged);
   connect(&m_coreProcess, &CoreProcess::cursorLockBlocked, this, &MainWindow::showCursorLockBubble);
+  connect(&m_coreProcess, &CoreProcess::cursorArrival, this, &MainWindow::showCursorArrivalEffect);
   connect(&m_coreProcess, &CoreProcess::roleSwapRequested, this, &MainWindow::handleRoleSwap);
   connect(&m_coreProcess, &CoreProcess::unrecognisedClient, this, &MainWindow::handleUnrecognisedClient);
   connect(&m_coreProcess, &CoreProcess::connectionRefused, this, &MainWindow::handleConnectionRefused);
@@ -1303,6 +1307,13 @@ void MainWindow::showCursorLockBubble()
 {
   if (m_cursorLocked && m_cursorLockBubble != nullptr) {
     m_cursorLockBubble->popNearCursor();
+  }
+}
+
+void MainWindow::showCursorArrivalEffect()
+{
+  if (m_cursorArrivalEffect != nullptr) {
+    m_cursorArrivalEffect->popAtCursor();
   }
 }
 

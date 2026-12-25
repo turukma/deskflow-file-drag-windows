@@ -113,6 +113,8 @@ Q_SIGNALS:
   void cursorLockChanged(bool locked);
   //! The user just tried to cross a screen edge while Scroll Lock is holding the cursor
   void cursorLockBlocked();
+  //! A deliberate cursor switch just arrived on this computer.
+  void cursorArrival();
   /**
    * The other computer asked to swap roles.
    * \param role "client": restart as a client of \p data (comma separated hosts);

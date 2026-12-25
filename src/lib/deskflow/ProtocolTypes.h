@@ -1575,6 +1575,20 @@ extern const char *const kMsgDCursorLock;
  */
 extern const char *const kMsgDCursorBubble;
 
+/**
+ * @brief The cursor has just arrived from a deliberate "switch to computer" request.
+ *
+ * **Message Code**: `"DSAE"`
+ * **Direction**: Server → Client
+ * **Format**: `"DSAE"`
+ *
+ * Sent only to the computer that received the cursor, so its GUI can play a
+ * short pointer-arrival sparkle. Requires kCapCursorArrival.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDCursorArrival;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

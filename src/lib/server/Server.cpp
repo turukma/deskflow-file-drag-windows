@@ -464,7 +464,11 @@ void Server::switchToComputerByName(const std::string &computer)
 
   m_active->setJumpCursorPos(m_x, m_y);
   LOG_INFO("switching to \"%s\" on request", name.c_str());
+  BaseClientProxy *previous = m_active;
   switchComputer(target, x + w / 2, y + h / 2, false);
+  if (previous != m_active && m_active == target) {
+    notifyCursorArrival(target);
+  }
 }
 
 void Server::sendSwapInfo(BaseClientProxy *client) const
@@ -587,6 +591,18 @@ void Server::notifyActiveComputer() const
         deskflow::filedrag::roleSwapAvailable(fileDragLocalCapabilities(), client->fileDragPeerCapabilities())) {
       client->activeComputerChanged(active, computers);
     }
+  }
+}
+
+void Server::notifyCursorArrival(BaseClientProxy *computer)
+{
+  if (computer == nullptr) {
+    return;
+  }
+  if (computer == m_primaryClient) {
+    ipcSendTransientToClient(QStringLiteral("cursorArrival"));
+  } else {
+    computer->cursorArrival();
   }
 }
 
@@ -819,7 +835,11 @@ void Server::jumpToComputer(BaseClientProxy *newComputer)
   int32_t y;
   newComputer->getJumpCursorPos(x, y);
 
+  BaseClientProxy *previous = m_active;
   switchComputer(newComputer, x, y, false);
+  if (previous != m_active && m_active == newComputer) {
+    notifyCursorArrival(newComputer);
+  }
 }
 
 float Server::mapToFraction(const BaseClientProxy *client, Direction dir, int32_t x, int32_t y) const
@@ -2442,6 +2462,7 @@ uint32_t Server::fileDragLocalCapabilities() const
   if (Settings::cursorWarningsAvailable()) {
     caps |= deskflow::filedrag::kCapCursorLock;
     caps |= deskflow::filedrag::kCapCursorBubble;
+    caps |= deskflow::filedrag::kCapCursorArrival;
   }
   return caps;
 }

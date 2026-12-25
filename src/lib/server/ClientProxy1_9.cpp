@@ -117,6 +117,15 @@ void ClientProxy1_9::cursorLockBlocked()
   ProtocolUtil::writef(getStream(), kMsgDCursorBubble);
 }
 
+void ClientProxy1_9::cursorArrival()
+{
+  if (!m_sentCaps || !cursorArrivalAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
+  LOG_DEBUG("send cursor arrival effect to \"%s\"", getName().c_str());
+  ProtocolUtil::writef(getStream(), kMsgDCursorArrival);
+}
+
 void ClientProxy1_9::sendSwapInfo(uint32_t edges, const std::string &config)
 {
   if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {

@@ -215,6 +215,13 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
     cursorLockBlocked();
     return true;
   }
+  if (memcmp(code, kMsgDCursorArrival, 4) == 0) {
+    if (!cursorArrivalAvailable(m_localCaps, m_peerCaps)) {
+      return true;
+    }
+    getClient()->cursorArrival();
+    return true;
+  }
   if (memcmp(code, kMsgDSwapGo, 4) == 0) {
     if (!roleSwapSupported) {
       return true;

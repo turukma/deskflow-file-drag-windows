@@ -80,6 +80,11 @@ public:
   {
   }
 
+  //! Tell the client that received the cursor to show its arrival effect (1.9+).
+  virtual void cursorArrival()
+  {
+  }
+
   /*!
   Give the client what it needs to take over as server: the DirectionMask of its edges
   that lead to the server, and the server configuration. 1.9+ clients only.

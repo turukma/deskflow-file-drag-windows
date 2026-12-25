@@ -222,6 +222,8 @@ public:
 
   //! Tell the gui and every 1.9+ client which computer has the cursor.
   void notifyActiveComputer() const;
+  //! Tell the destination GUI that an intentional cursor jump just arrived there.
+  void notifyCursorArrival(BaseClientProxy *computer);
   //! Tell the gui and every 1.9+ client whether Scroll Lock currently blocks switching.
   void notifyCursorLockChanged() const;
   //! Tell the active computer's GUI that an edge crossing was just blocked by Scroll Lock.

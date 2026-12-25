@@ -569,6 +569,8 @@ void FileDragTests::roleSwapCapabilityRequiresBothEnds()
   QVERIFY(cursorBubbleAvailable(kCapCursorLock | kCapCursorBubble, kCapCursorBubble));
   QVERIFY(!cursorSwitchAvailable(kCapCursorSwitch, kCapNone));
   QVERIFY(cursorSwitchAvailable(kCapCursorSwitch, kCapCursorSwitch));
+  QVERIFY(!cursorArrivalAvailable(kCapCursorArrival, kCapNone));
+  QVERIFY(cursorArrivalAvailable(kCapCursorArrival | kCapCursorLock, kCapCursorArrival));
 }
 
 void FileDragTests::readRejectsBadWatchAndOffer()
