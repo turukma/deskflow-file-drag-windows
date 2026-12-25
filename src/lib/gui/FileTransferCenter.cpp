@@ -170,8 +170,8 @@ FileTransferCenter::FileTransferCenter(QWidget *parent) : QDialog(parent)
   m_jobs = new QTableWidget(0, 6, this);
   m_jobs->setObjectName(QStringLiteral("transferJobs"));
   m_jobs->setHorizontalHeaderLabels(
-      {QStringLiteral("Режим"), QStringLiteral("Направление"), QStringLiteral("ПК"),
-       QStringLiteral("Состояние"), QStringLiteral("Прогресс"), QStringLiteral("Действия")}
+      {QStringLiteral("Режим"), QStringLiteral("Направление"), QStringLiteral("ПК"), QStringLiteral("Состояние"),
+       QStringLiteral("Прогресс"), QStringLiteral("Действия")}
   );
   m_jobs->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_jobs->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -249,8 +249,12 @@ void FileTransferCenter::rebuildPeerTable()
     const bool jobs = peer.value(QStringLiteral("canSendFiles")).toBool();
     const bool clipboard = peer.value(QStringLiteral("canClipboardFiles")).toBool();
     QStringList cells{
-        peer.value(QStringLiteral("name")).toString(), protocolName(minor, caps), yesNo(send), yesNo(receive),
-        yesNo(jobs), yesNo(clipboard)
+        peer.value(QStringLiteral("name")).toString(),
+        protocolName(minor, caps),
+        yesNo(send),
+        yesNo(receive),
+        yesNo(jobs),
+        yesNo(clipboard)
     };
     for (int column = 0; column < cells.size(); ++column) {
       auto *item = new QTableWidgetItem(cells.at(column));
@@ -276,19 +280,18 @@ void FileTransferCenter::rebuildPeerTable()
   }
 
   if (legacy) {
-    m_hint->setText(
-        QStringLiteral("Один из ПК работает на старой версии Deskflow (≤1.8). Пока его не обновят до этой же сборки, "
-                       "файлы не смогут перейти на ту сторону. Мышь и клавиатура продолжат работать.")
-    );
+    m_hint->setText(QStringLiteral(
+        "Один из ПК работает на старой версии Deskflow (≤1.8). Пока его не обновят до этой же сборки, "
+        "файлы не смогут перейти на ту сторону. Мышь и клавиатура продолжат работать."
+    ));
   } else if (peers.isEmpty()) {
-    m_hint->setText(
-        QStringLiteral("Подключите второй ПК. Обе стороны должны работать на этой сборке с протоколом 1.9.")
+    m_hint->setText(QStringLiteral("Подключите второй ПК. Обе стороны должны работать на этой сборке с протоколом 1.9.")
     );
   } else {
-    m_hint->setText(
-        QStringLiteral("Обычное перетаскивание доступно, когда обе колонки «Файлы» показывают «Да». Если файл не "
-                       "выходит за край экрана — проверьте протокол второго ПК в этой таблице.")
-    );
+    m_hint->setText(QStringLiteral(
+        "Обычное перетаскивание доступно, когда обе колонки «Файлы» показывают «Да». Если файл не "
+        "выходит за край экрана — проверьте протокол второго ПК в этой таблице."
+    ));
   }
 }
 
@@ -338,7 +341,9 @@ void FileTransferCenter::rebuildJobTable()
     if (job.value(QStringLiteral("canPublish")).toBool()) {
       auto *publish = new QPushButton(QStringLiteral("В буфер"), actions);
       publish->setObjectName(QStringLiteral("publishTransferClipboard"));
-      connect(publish, &QPushButton::clicked, this, [this, id] { Q_EMIT publishJobRequested(static_cast<quint64>(id)); });
+      connect(publish, &QPushButton::clicked, this, [this, id] {
+        Q_EMIT publishJobRequested(static_cast<quint64>(id));
+      });
       buttons->addWidget(publish);
     }
     buttons->addStretch(1);
@@ -366,12 +371,16 @@ QString FileTransferCenter::diagnosticText() const
   lines << QStringLiteral("Local capabilities: 0x%1")
                .arg(static_cast<quint32>(m_status.value(QStringLiteral("localCaps")).toInteger()), 0, 16);
   lines << QStringLiteral("Job engine: %1")
-               .arg(m_status.value(QStringLiteral("hasJobEngine")).toBool() ? QStringLiteral("yes")
-                                                                             : QStringLiteral("no"));
+               .arg(
+                   m_status.value(QStringLiteral("hasJobEngine")).toBool() ? QStringLiteral("yes")
+                                                                           : QStringLiteral("no")
+               );
   for (const auto &value : m_status.value(QStringLiteral("peers")).toArray()) {
     const auto peer = value.toObject();
-    lines << QStringLiteral("Peer: %1 | protocol: 1.%2 | caps: 0x%3 | drag to peer: %4 | drag from peer: %5 | "
-                            "jobs: %6 | clipboard files: %7")
+    lines << QStringLiteral(
+                 "Peer: %1 | protocol: 1.%2 | caps: 0x%3 | drag to peer: %4 | drag from peer: %5 | "
+                 "jobs: %6 | clipboard files: %7"
+    )
                  .arg(
                      peer.value(QStringLiteral("name")).toString(),
                      QString::number(peer.value(QStringLiteral("protocolMinor")).toInt()),

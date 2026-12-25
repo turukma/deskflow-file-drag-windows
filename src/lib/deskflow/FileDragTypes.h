@@ -97,7 +97,7 @@ CancelReason cancelReasonFromInt(uint32_t value);
 //! How a background transfer was started. These values travel in Message::flags of JobOpen.
 enum class JobMode : uint8_t
 {
-  Inbox = 1,    ///< Save the files into the receiving user's Deskflow inbox, without a drag
+  Inbox = 1,     ///< Save the files into the receiving user's Deskflow inbox, without a drag
   Clipboard = 2, ///< Stage the files and publish them as a local file-list clipboard
 };
 
@@ -121,10 +121,10 @@ bool validJobState(uint32_t value);
 //! What the local core knows about one connected peer for the transfer status UI.
 struct FileTransferPeerInfo
 {
-  std::string name;          ///< peer name as shown by Deskflow
-  int protocolMinor = 0;     ///< negotiated minor version; 0 means older than 1.9/unknown
-  uint32_t remoteCaps = 0;   ///< kCap* flags received from the peer
-  bool canSendToPeer = false;    ///< original file drag from this computer to the peer
+  std::string name;                ///< peer name as shown by Deskflow
+  int protocolMinor = 0;           ///< negotiated minor version; 0 means older than 1.9/unknown
+  uint32_t remoteCaps = 0;         ///< kCap* flags received from the peer
+  bool canSendToPeer = false;      ///< original file drag from this computer to the peer
   bool canReceiveFromPeer = false; ///< original file drag from the peer to this computer
   bool active = false;             ///< the peer currently owns keyboard/mouse focus
 

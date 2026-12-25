@@ -51,7 +51,8 @@ bool copyTlsDirectory(const QString &oldSettingsDir, const QString &newSettingsD
   QDirIterator iterator(source.absolutePath(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
   while (iterator.hasNext()) {
     const QString from = iterator.next();
-    const QString to = QDir(QDir(newSettingsDir).filePath(QStringLiteral("tls"))).filePath(source.relativeFilePath(from));
+    const QString to =
+        QDir(QDir(newSettingsDir).filePath(QStringLiteral("tls"))).filePath(source.relativeFilePath(from));
     if (!copyOverwrite(from, to)) {
       return false;
     }
@@ -76,9 +77,8 @@ QStringList candidateFolders(const QStringList &roots)
   };
   for (const QString &root : roots) {
     add(root);
-    const QFileInfoList children = QDir(root).entryInfoList(
-        QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name | QDir::IgnoreCase
-    );
+    const QFileInfoList children =
+        QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name | QDir::IgnoreCase);
     for (const QFileInfo &child : children) {
       add(child.absoluteFilePath());
     }

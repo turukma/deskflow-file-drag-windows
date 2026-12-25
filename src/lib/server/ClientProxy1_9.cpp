@@ -62,8 +62,7 @@ void ClientProxy1_9::fileDragSend(const Message &message)
   case JobState:
   case JobCancel:
   case JobPublish:
-    allowed = m_sentCaps &&
-              jobTransferAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps);
+    allowed = m_sentCaps && jobTransferAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps);
     break;
   case Cancel:
     allowed = fileDragAvailable() || fileDragReverseAvailable();

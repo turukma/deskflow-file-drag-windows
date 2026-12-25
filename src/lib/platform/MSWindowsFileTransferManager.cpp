@@ -14,8 +14,8 @@
 #include "deskflow/ipc/CoreIpc.h"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -39,8 +39,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <ole2.h>
 #include <Windows.h>
+#include <ole2.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #undef SendMessage
@@ -348,8 +348,9 @@ void ensureSendToShortcut()
   }
   const QString linkFile = QDir(sendTo).filePath(QStringLiteral("Отправить через Deskflow.lnk"));
   IShellLinkW *link = nullptr;
-  if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW,
-                              reinterpret_cast<void **>(&link))) ||
+  if (FAILED(CoCreateInstance(
+          CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void **>(&link)
+      )) ||
       link == nullptr) {
     LOG_WARN("quick send: cannot create Send To shortcut (COM is not initialized)");
     return;
@@ -415,7 +416,10 @@ struct Job
 struct MSWindowsFileTransferManager::Impl
 {
   Impl(MSWindowsFileTransferManager *owner_, bool primary_, SendMessage send_, void *window_)
-      : owner(owner_), primary(primary_), send(std::move(send_)), window(static_cast<HWND>(window_))
+      : owner(owner_),
+        primary(primary_),
+        send(std::move(send_)),
+        window(static_cast<HWND>(window_))
   {
     std::random_device device;
     rng.seed((static_cast<uint64_t>(device()) << 32) ^ device());
@@ -486,9 +490,8 @@ struct MSWindowsFileTransferManager::Impl
     const FileTransferPeerInfo *found = nullptr;
     int count = 0;
     for (const auto &peer : peers) {
-      const bool available =
-          mode == JobMode::Clipboard ? fileClipboardAvailable(localCaps, peer.remoteCaps)
-                                     : jobTransferAvailable(localCaps, peer.remoteCaps);
+      const bool available = mode == JobMode::Clipboard ? fileClipboardAvailable(localCaps, peer.remoteCaps)
+                                                        : jobTransferAvailable(localCaps, peer.remoteCaps);
       if (available) {
         found = &peer;
         ++count;
@@ -549,7 +552,9 @@ struct MSWindowsFileTransferManager::Impl
   {
     QJsonObject row;
     row.insert(QStringLiteral("id"), static_cast<qint64>(job.id));
-    row.insert(QStringLiteral("mode"), job.mode == JobMode::Inbox ? QStringLiteral("inbox") : QStringLiteral("clipboard"));
+    row.insert(
+        QStringLiteral("mode"), job.mode == JobMode::Inbox ? QStringLiteral("inbox") : QStringLiteral("clipboard")
+    );
     row.insert(QStringLiteral("direction"), job.outgoing ? QStringLiteral("outgoing") : QStringLiteral("incoming"));
     row.insert(QStringLiteral("peer"), QString::fromStdString(job.peer));
     row.insert(QStringLiteral("state"), QString::fromLatin1(phaseName(job.phase)));
@@ -565,7 +570,8 @@ struct MSWindowsFileTransferManager::Impl
     double speed = 0.0;
     qint64 eta = 0;
     if (job.phase == Phase::Transferring && job.transferStarted.time_since_epoch().count() != 0) {
-      const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - job.transferStarted).count();
+      const double elapsed =
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - job.transferStarted).count();
       if (elapsed > 0.05) {
         speed = static_cast<double>(job.bytesDone) / elapsed;
         if (speed > 0.5 && job.bytesTotal > job.bytesDone) {
@@ -721,9 +727,8 @@ struct MSWindowsFileTransferManager::Impl
         job->mode = mode;
         job->outgoing = true;
         job->phase = Phase::Failed;
-        job->detail = mode == JobMode::Clipboard
-                          ? "Нет одного подключённого ПК с поддержкой файлового буфера"
-                          : "Нет одного подключённого ПК с поддержкой быстрой отправки";
+        job->detail = mode == JobMode::Clipboard ? "Нет одного подключённого ПК с поддержкой файлового буфера"
+                                                 : "Нет одного подключённого ПК с поддержкой быстрой отправки";
         job->phaseSince = job->lastActivity = std::chrono::steady_clock::now();
         jobs.push_back(std::move(job));
         pruneJobs();
@@ -796,8 +801,10 @@ struct MSWindowsFileTransferManager::Impl
       return;
     }
     if (!result->ok) {
-      finishOutgoing(*job, Phase::Failed, QStringLiteral("Не удалось подготовить файлы: %1")
-                                               .arg(QString::fromStdString(result->error)));
+      finishOutgoing(
+          *job, Phase::Failed,
+          QStringLiteral("Не удалось подготовить файлы: %1").arg(QString::fromStdString(result->error))
+      );
       return;
     }
     job->items = std::move(result->items);
@@ -889,7 +896,9 @@ struct MSWindowsFileTransferManager::Impl
       return;
     }
     if (message.items.size() != job.announcedItems || job.staging->totalBytes() != job.announcedBytes) {
-      failIncomingAndNotify(job, CancelReason::Invalid, QStringLiteral("Список файлов изменился после начала передачи"));
+      failIncomingAndNotify(
+          job, CancelReason::Invalid, QStringLiteral("Список файлов изменился после начала передачи")
+      );
       return;
     }
     job.phase = Phase::Transferring;
@@ -1085,10 +1094,9 @@ struct MSWindowsFileTransferManager::Impl
     job->bytesDone = 0;
     job->itemsDone = 0;
     job->detail.clear();
-    job->sender = std::make_unique<FileDragSender>(
-        job->id, job->items, job->sources,
-        [this](Message &&outgoing) { sendMessage(outgoing); }
-    );
+    job->sender = std::make_unique<FileDragSender>(job->id, job->items, job->sources, [this](Message &&outgoing) {
+      sendMessage(outgoing);
+    });
     publishJobs(true);
 
     Message begin;
@@ -1158,9 +1166,13 @@ struct MSWindowsFileTransferManager::Impl
     }
     const QString detail = reasonText(message.reason);
     if (job->outgoing) {
-      finishOutgoing(*job, message.reason == CancelReason::ConnectionLost ? Phase::Interrupted : Phase::Cancelled, detail);
+      finishOutgoing(
+          *job, message.reason == CancelReason::ConnectionLost ? Phase::Interrupted : Phase::Cancelled, detail
+      );
     } else {
-      finishIncoming(*job, message.reason == CancelReason::ConnectionLost ? Phase::Interrupted : Phase::Cancelled, detail);
+      finishIncoming(
+          *job, message.reason == CancelReason::ConnectionLost ? Phase::Interrupted : Phase::Cancelled, detail
+      );
     }
   }
 
@@ -1199,7 +1211,10 @@ struct MSWindowsFileTransferManager::Impl
       return;
     }
     if (message.type == Cancel) {
-      finishOutgoing(job, message.reason == CancelReason::ConnectionLost ? Phase::Interrupted : Phase::Cancelled, reasonText(message.reason));
+      finishOutgoing(
+          job, message.reason == CancelReason::ConnectionLost ? Phase::Interrupted : Phase::Cancelled,
+          reasonText(message.reason)
+      );
     }
   }
 
@@ -1252,10 +1267,7 @@ struct MSWindowsFileTransferManager::Impl
     if (!fs::is_directory(job.folder, ec)) {
       return;
     }
-    QProcess::startDetached(
-        QStringLiteral("explorer.exe"),
-        {QDir::toNativeSeparators(utf8Path(job.folder))}
-    );
+    QProcess::startDetached(QStringLiteral("explorer.exe"), {QDir::toNativeSeparators(utf8Path(job.folder))});
   }
 
   void runWatchdog()
@@ -1352,9 +1364,7 @@ struct MSWindowsFileTransferManager::Impl
     }
     const std::wstring sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;" + userSid + L")";
     PSECURITY_DESCRIPTOR descriptor = nullptr;
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr
-        )) {
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) {
       LOG_WARN("quick send: cannot build the named pipe security descriptor");
       return;
     }
@@ -1364,8 +1374,7 @@ struct MSWindowsFileTransferManager::Impl
     attributes.bInheritHandle = FALSE;
     const HANDLE created = CreateNamedPipeW(
         pipeName.c_str(), PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
-        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 0, 65536, 0,
-        &attributes
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 0, 65536, 0, &attributes
     );
     LocalFree(descriptor);
     if (created == INVALID_HANDLE_VALUE) {
@@ -1513,7 +1522,8 @@ struct MSWindowsFileTransferManager::Impl
 MSWindowsFileTransferManager::MSWindowsFileTransferManager(
     bool primary, SendMessage sendMessage, void *windowHandle, QObject *parent
 )
-    : QObject(parent), m_impl(std::make_unique<Impl>(this, primary, std::move(sendMessage), windowHandle))
+    : QObject(parent),
+      m_impl(std::make_unique<Impl>(this, primary, std::move(sendMessage), windowHandle))
 {
   m_impl->publishStatus();
 #ifdef Q_OS_WIN
@@ -1557,9 +1567,8 @@ void MSWindowsFileTransferManager::setPeers(std::vector<FileTransferPeerInfo> pe
     bool stillUsable = false;
     for (const auto &peer : m_impl->peers) {
       if (peer.name == job->peer) {
-        stillUsable = job->mode == JobMode::Clipboard
-                          ? fileClipboardAvailable(m_impl->localCaps, peer.remoteCaps)
-                          : jobTransferAvailable(m_impl->localCaps, peer.remoteCaps);
+        stillUsable = job->mode == JobMode::Clipboard ? fileClipboardAvailable(m_impl->localCaps, peer.remoteCaps)
+                                                      : jobTransferAvailable(m_impl->localCaps, peer.remoteCaps);
         break;
       }
     }

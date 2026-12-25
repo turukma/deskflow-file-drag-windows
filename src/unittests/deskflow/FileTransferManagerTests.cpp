@@ -15,17 +15,17 @@
 #include <QTest>
 
 #include "base/Log.h"
-#include "deskflow/FileTransferPipe.h"
 #include "deskflow/FileDragSender.h"
+#include "deskflow/FileTransferPipe.h"
 #include "deskflow/ipc/CoreIpcServer.h"
 #include "platform/MSWindowsFileTransferManager.h"
 
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <algorithm>
 #include <memory>
 
 using namespace deskflow::filedrag;
@@ -50,10 +50,7 @@ struct Link
 
 QJsonArray jobsOf(const MSWindowsFileTransferManager &manager)
 {
-  return QJsonDocument::fromJson(manager.jobsSnapshotJson().toUtf8())
-      .object()
-      .value(QStringLiteral("jobs"))
-      .toArray();
+  return QJsonDocument::fromJson(manager.jobsSnapshotJson().toUtf8()).object().value(QStringLiteral("jobs")).toArray();
 }
 
 QString firstJobState(const MSWindowsFileTransferManager &manager)
@@ -245,11 +242,14 @@ void FileTransferManagerTests::sendToPipeStartsQueuedJob()
   QCOMPARE(static_cast<size_t>(written), request.size());
   CloseHandle(pipe);
 
-  QVERIFY(waitUntil([&] {
-    return std::any_of(outgoing.begin(), outgoing.end(), [](const Message &message) {
-      return message.type == Message::Type::JobOpen;
-    });
-  }, 8000));
+  QVERIFY(waitUntil(
+      [&] {
+        return std::any_of(outgoing.begin(), outgoing.end(), [](const Message &message) {
+          return message.type == Message::Type::JobOpen;
+        });
+      },
+      8000
+  ));
   const auto open = std::find_if(outgoing.begin(), outgoing.end(), [](const Message &message) {
     return message.type == Message::Type::JobOpen;
   });
@@ -353,9 +353,7 @@ void FileTransferManagerTests::cancelRemovesPartialIncomingFiles()
   QVERIFY(!jobs.isEmpty());
   const qint64 id = jobs.at(0).toObject().value(QStringLiteral("id")).toInteger();
   QVERIFY(id > 0);
-  alice.handleUiOperation(
-      QJsonObject{{QStringLiteral("op"), QStringLiteral("cancel")}, {QStringLiteral("id"), id}}
-  );
+  alice.handleUiOperation(QJsonObject{{QStringLiteral("op"), QStringLiteral("cancel")}, {QStringLiteral("id"), id}});
   QVERIFY(pumpUntil(link, [&] { return firstJobState(bob) == QStringLiteral("cancelled"); }));
   QCOMPARE(firstJobState(alice), QStringLiteral("cancelled"));
   QVERIFY(!fs::exists(root / L"bob-inbox" / L"big.bin"));

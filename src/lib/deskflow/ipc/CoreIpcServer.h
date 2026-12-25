@@ -8,8 +8,8 @@
 
 #include "IpcServer.h"
 
-#include <QObject>
 #include <QJsonObject>
+#include <QObject>
 #include <QSet>
 
 #include <functional>

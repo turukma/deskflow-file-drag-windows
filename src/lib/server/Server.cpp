@@ -2126,8 +2126,8 @@ using deskflow::filedrag::CancelReason;
 using deskflow::filedrag::FileDragEvent;
 using deskflow::filedrag::FileTransferPeerInfo;
 using deskflow::filedrag::JobState;
-using deskflow::filedrag::Message;
 using deskflow::filedrag::jobTransferAvailable;
+using deskflow::filedrag::Message;
 
 uint32_t Server::fileDragLocalCapabilities() const
 {

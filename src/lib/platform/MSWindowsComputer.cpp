@@ -147,14 +147,16 @@ MSWindowsComputer::MSWindowsComputer(bool isPrimary, bool useHooks, IEventQueue 
 
   // background jobs (SendTo, file clipboard) and the transfer status/center UI
   m_fileTransfer = std::make_unique<MSWindowsFileTransferManager>(
-      m_isPrimary, [this](const deskflow::filedrag::Message &message) {
+      m_isPrimary,
+      [this](const deskflow::filedrag::Message &message) {
         m_events->addEvent(Event(
             EventTypes::FileDrag, getEventTarget(),
-            static_cast<EventData *>(new deskflow::filedrag::FileDragEvent(
-                deskflow::filedrag::FileDragEvent::Kind::Send, message
-            ))
+            static_cast<EventData *>(
+                new deskflow::filedrag::FileDragEvent(deskflow::filedrag::FileDragEvent::Kind::Send, message)
+            )
         ));
-      }, m_window
+      },
+      m_window
   );
   m_fileTransfer->setLocalCapabilities(fileDragCapabilities());
   deskflow::core::ipc::CoreIpcServer::setFileTransferHandler([this](const QJsonObject &operation) {
@@ -1855,9 +1857,7 @@ uint32_t MSWindowsComputer::fileDragCapabilities() const
   return caps;
 }
 
-void MSWindowsComputer::fileTransferPeersChanged(
-    const std::vector<deskflow::filedrag::FileTransferPeerInfo> &peers
-)
+void MSWindowsComputer::fileTransferPeersChanged(const std::vector<deskflow::filedrag::FileTransferPeerInfo> &peers)
 {
   if (m_fileTransfer) {
     m_fileTransfer->setPeers(peers);

@@ -489,8 +489,8 @@ void FileDragTests::fileDragCodesAreNew()
   for (const char *code :
        {kMsgDFileDragCaps, kMsgDFileDragIcon, kMsgDFileDragBegin, kMsgDFileDragStart, kMsgDFileDragChunk,
         kMsgDFileDragEnd, kMsgDFileDragAck, kMsgDFileDragCancel, kMsgDFileDragDropped, kMsgDFileDragFinished,
-        kMsgDFileDragWatch, kMsgDFileDragOffer, kMsgDFileDragHandOff, kMsgDFileDragJobOpen,
-        kMsgDFileDragJobAccept, kMsgDFileDragJobState, kMsgDFileDragJobCancel, kMsgDFileDragJobPublish}) {
+        kMsgDFileDragWatch, kMsgDFileDragOffer, kMsgDFileDragHandOff, kMsgDFileDragJobOpen, kMsgDFileDragJobAccept,
+        kMsgDFileDragJobState, kMsgDFileDragJobCancel, kMsgDFileDragJobPublish}) {
     QVERIFY(isFileDragCode(reinterpret_cast<const uint8_t *>(code)));
     // never the deprecated drag codes or anything an older peer knows
     for (const char *old :

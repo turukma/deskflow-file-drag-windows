@@ -31,9 +31,8 @@ void ipcSendTransientToClient(const QString &command, const QString &args)
 {
   auto &server = deskflow::core::ipc::CoreIpcServer::instance();
   QMetaObject::invokeMethod(
-      &server, [command, args] {
-        deskflow::core::ipc::CoreIpcServer::instance().broadcastTransientCommand(command, args);
-      },
+      &server,
+      [command, args] { deskflow::core::ipc::CoreIpcServer::instance().broadcastTransientCommand(command, args); },
       Qt::QueuedConnection
   );
 }

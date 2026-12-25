@@ -688,9 +688,9 @@ void CoreProcess::sendFileTransferCommand(const QString &command, const QString 
     } else if (!args.isEmpty()) {
       operation.insert(QStringLiteral("arg"), args);
     }
-    const auto encoded =
-        QJsonDocument(operation).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding |
-                                                                        QByteArray::OmitTrailingEquals);
+    const auto encoded = QJsonDocument(operation)
+                             .toJson(QJsonDocument::Compact)
+                             .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
     m_coreIpcClient->sendFileTransferCommand(QStringLiteral("filedrag-op"), QString::fromLatin1(encoded));
   } else {
     qWarning("file transfer command is unavailable: the core IPC client is not connected");
