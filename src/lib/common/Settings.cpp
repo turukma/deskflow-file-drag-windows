@@ -13,7 +13,9 @@
 #include "common/KeyboardModifier.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QRect>
 #include <QRegularExpression>
@@ -438,7 +440,24 @@ QStringList Settings::validKeys()
 QString Settings::serverConfigFile()
 {
   bool useExt = value(Server::ExternalConfig).toBool();
-  return useExt ? value(Server::ExternalConfigFile).toString() : defaultValue(Server::ExternalConfigFile).toString();
+  if (!useExt) {
+    return defaultValue(Server::ExternalConfigFile).toString();
+  }
+
+  const auto configured = value(Server::ExternalConfigFile).toString();
+  if (QFileInfo::exists(configured)) {
+    return configured;
+  }
+
+  // Copying or auto-importing a portable settings folder keeps absolute paths in
+  // Deskflow.conf. If the previous build was renamed or removed, the swap layout
+  // itself is still next to the new Deskflow.conf. Use that copy instead of
+  // failing to start the server with error 4.
+  const auto localSwap = QDir(settingsPath()).filePath(QStringLiteral("deskflow-server-swap.conf"));
+  if (QFileInfo(configured).fileName() == QStringLiteral("deskflow-server-swap.conf") && QFileInfo::exists(localSwap)) {
+    return localSwap;
+  }
+  return configured;
 }
 
 bool Settings::isServerConfigFileReadable()
