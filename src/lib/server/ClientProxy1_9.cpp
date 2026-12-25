@@ -101,7 +101,7 @@ void ClientProxy1_9::activeComputerChanged(const std::string &active, const std:
 
 void ClientProxy1_9::cursorLockChanged(bool locked)
 {
-  if (!m_sentCaps || !roleSwapAvailable(m_localCaps, m_peerCaps)) {
+  if (!m_sentCaps || !cursorLockAvailable(m_localCaps, m_peerCaps)) {
     return;
   }
   LOG_DEBUG("send cursor lock to \"%s\": %s", getName().c_str(), locked ? "locked" : "unlocked");

@@ -2349,6 +2349,7 @@ uint32_t Server::fileDragLocalCapabilities() const
   uint32_t caps = m_primaryClient != nullptr ? m_primaryClient->fileDragCapabilities() : deskflow::filedrag::kCapNone;
   if (Settings::inputSwitchAvailable()) {
     caps |= deskflow::filedrag::kCapRoleSwap;
+    caps |= deskflow::filedrag::kCapCursorLock;
   }
   return caps;
 }

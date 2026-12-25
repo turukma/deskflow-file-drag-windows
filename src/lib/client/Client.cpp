@@ -831,6 +831,7 @@ uint32_t Client::fileDragCapabilities() const
   caps |= platform & (kCapJobs | kCapClipboardFiles);
   if (Settings::inputSwitchAvailable()) {
     caps |= kCapRoleSwap;
+    caps |= kCapCursorLock;
   }
   return caps;
 }

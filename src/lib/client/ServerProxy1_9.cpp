@@ -185,6 +185,7 @@ ServerProxy::ConnectionResult ServerProxy1_9::fileDragMessage(const uint8_t *cod
 bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
 {
   const bool roleSwapSupported = roleSwapAvailable(m_localCaps, m_peerCaps);
+  const bool cursorLockSupported = cursorLockAvailable(m_localCaps, m_peerCaps);
   if (memcmp(code, kMsgDActiveComputer, 4) == 0) {
     if (!roleSwapSupported) {
       return true;
@@ -200,7 +201,7 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
     return true;
   }
   if (memcmp(code, kMsgDCursorLock, 4) == 0) {
-    if (!roleSwapSupported) {
+    if (!cursorLockSupported) {
       return true;
     }
     cursorLock();

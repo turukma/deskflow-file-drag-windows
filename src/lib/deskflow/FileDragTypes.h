@@ -49,6 +49,8 @@ enum Capability : uint32_t
   kCapClipboardFiles = 1u << 4,
   /// Can negotiate the server/client role swap (same 1.9 connection, new messages).
   kCapRoleSwap = 1u << 5,
+  /// Can show the other side's Scroll Lock warning (DSLK) in its GUI.
+  kCapCursorLock = 1u << 6,
 };
 
 //! Bits that must be negotiated in addition to the original 1.9 capability bits
@@ -71,6 +73,12 @@ constexpr bool fileClipboardAvailable(uint32_t localCaps, uint32_t peerCaps)
 constexpr bool roleSwapAvailable(uint32_t localCaps, uint32_t peerCaps)
 {
   return (localCaps & kCapRoleSwap) != 0 && (peerCaps & kCapRoleSwap) != 0;
+}
+
+//! True when both peers can exchange the visible Scroll Lock warning (DSLK)
+constexpr bool cursorLockAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapCursorLock) != 0 && (peerCaps & kCapCursorLock) != 0;
 }
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps
