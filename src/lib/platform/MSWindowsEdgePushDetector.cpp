@@ -105,15 +105,17 @@ private:
     // check now and then whether we can still control the input desktop
     SetTimer(window, kDesktopTimer, 500, nullptr);
 
-    // ctrl+alt+win+arrow toward the server: the keyboard way to take over as server
-    for (const auto &[mask, key] : kArrowKeys) {
-      if ((m_edges & mask) != 0 &&
-          !RegisterHotKey(window, static_cast<int>(key), MOD_CONTROL | MOD_ALT | MOD_WIN | MOD_NOREPEAT, key)) {
-        LOG_WARN("can't register the ctrl+alt+win+arrow hotkey, another app may be using it");
+    if (Settings::inputSwitchAvailable()) {
+      // ctrl+alt+win+arrow toward the server: the keyboard way to take over as server
+      for (const auto &[mask, key] : kArrowKeys) {
+        if ((m_edges & mask) != 0 &&
+            !RegisterHotKey(window, static_cast<int>(key), MOD_CONTROL | MOD_ALT | MOD_WIN | MOD_NOREPEAT, key)) {
+          LOG_WARN("can't register the ctrl+alt+win+arrow hotkey, another app may be using it");
+        }
       }
-    }
-    if (!RegisterHotKey(window, kRoleSwapHotkeyId, MOD_CONTROL | MOD_ALT | MOD_WIN | MOD_NOREPEAT, 'M')) {
-      LOG_WARN("can't register the ctrl+alt+win+m role swap hotkey, another app may be using it");
+      if (!RegisterHotKey(window, kRoleSwapHotkeyId, MOD_CONTROL | MOD_ALT | MOD_WIN | MOD_NOREPEAT, 'M')) {
+        LOG_WARN("can't register the ctrl+alt+win+m role swap hotkey, another app may be using it");
+      }
     }
 
     started.set_value(window);

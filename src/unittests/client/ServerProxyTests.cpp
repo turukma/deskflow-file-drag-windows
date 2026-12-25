@@ -265,6 +265,11 @@ public:
   {
     (void)parseHandshakeMessage(code);
   }
+
+  void parseStream(const uint8_t *code)
+  {
+    (void)parseMessage(code);
+  }
 };
 
 // a length-prefixed protocol string, as ProtocolUtil writes %s
@@ -379,7 +384,8 @@ void ServerProxyTests::requestSwitchToComputer_1_9_sendsSwitchRequest()
   stream.takeWritten();
 
   proxy.requestSwitchToComputer("Mac");
-  QCOMPARE(stream.takeWritten(), "DSWR" + protocolString("Mac"));
+  // DSWR is part of the optional two-way extension and needs negotiated DFDC caps.
+  QCOMPARE(stream.takeWritten(), std::string());
 }
 
 void ServerProxyTests::parseHandshakeMessage_1_9_sendsPlatformOnce()
@@ -406,6 +412,24 @@ void ServerProxyTests::requestRoleSwap_1_9_sendsSwapRequest()
 
   proxy.requestRoleSwap("192.168.1.2,10.0.0.5");
   QCOMPARE(stream.takeWritten(), std::string());
+}
+
+void ServerProxyTests::parseMessage1_9_consumesUnsupportedExtensionPayload()
+{
+  const std::string messages[] = {
+      std::string(kMsgDSwapInfo, 4) + '\1' + protocolString("[screens]"),
+      std::string(kMsgDActiveComputer, 4) + protocolString("ASUS") + protocolString("ASUS,MSI"),
+      std::string(kMsgDCursorLock, 4) + '\1',
+  };
+  for (const auto &message : messages) {
+    RecordingEventQueue events;
+    FakeStream stream;
+    stream.push(message.substr(4));
+    TestServerProxy1_9 proxy(undereferenceableClient(), &stream, &events);
+
+    proxy.parseStream(reinterpret_cast<const uint8_t *>(message.data()));
+    QVERIFY2(stream.getSize() == 0, "an unsupported 1.9 message must still consume its full payload");
+  }
 }
 
 QTEST_MAIN(ServerProxyTests)

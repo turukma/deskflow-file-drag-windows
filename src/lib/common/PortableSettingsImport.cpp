@@ -60,6 +60,52 @@ bool copyTlsDirectory(const QString &oldSettingsDir, const QString &newSettingsD
   return true;
 }
 
+QString relocatedPath(const QString &value, const QString &oldRoot, const QString &newRoot)
+{
+  if (value.isEmpty() || !QFileInfo(value).isAbsolute()) {
+    return {};
+  }
+  const QString relative = QDir(oldRoot).relativeFilePath(QFileInfo(value).absoluteFilePath());
+  if (relative.isEmpty() || relative == QStringLiteral("..") || relative.startsWith(QStringLiteral("../")) ||
+      QDir::isAbsolutePath(relative)) {
+    return {};
+  }
+  return QDir::cleanPath(QDir(newRoot).filePath(relative));
+}
+
+void rewriteImportedPaths(const QString &settingsFile, const QString &oldSettingsDir, const QString &newSettingsDir)
+{
+  const QString oldRoot = QFileInfo(oldSettingsDir).absolutePath();
+  const QString newRoot = QFileInfo(newSettingsDir).absolutePath();
+  QSettings imported(settingsFile, QSettings::IniFormat);
+  for (const auto &key : {QStringLiteral("security/certificate"), QStringLiteral("log/file")}) {
+    const auto value = imported.value(key).toString();
+    const auto moved = relocatedPath(value, oldRoot, newRoot);
+    if (!moved.isEmpty()) {
+      imported.setValue(key, moved);
+    }
+  }
+  const auto certificateKey = QStringLiteral("security/certificate");
+  const auto certificate = imported.value(certificateKey).toString();
+  if (!certificate.isEmpty() && !QFileInfo::exists(certificate)) {
+    const auto localCertificate =
+        QDir(QDir(newSettingsDir).filePath(QStringLiteral("tls"))).filePath(QFileInfo(certificate).fileName());
+    if (QFileInfo::exists(localCertificate)) {
+      imported.setValue(certificateKey, localCertificate);
+    }
+  }
+  // Only point to a relocated external layout when the file was actually
+  // copied. A custom layout with another name stays at its still-working
+  // original location instead of becoming a nonexistent path.
+  const auto externalKey = QStringLiteral("server/externalConfigFile");
+  const auto external = imported.value(externalKey).toString();
+  const auto movedExternal = relocatedPath(external, oldRoot, newRoot);
+  if (!movedExternal.isEmpty() && QFileInfo::exists(movedExternal)) {
+    imported.setValue(externalKey, movedExternal);
+  }
+  imported.sync();
+}
+
 QStringList candidateFolders(const QStringList &roots)
 {
   QStringList result;
@@ -158,7 +204,10 @@ bool importLegacyPortableSettingsIfPristine(
     return false;
   }
   const QStringList oldServerConfigs =
-      QDir(oldSettingsDir).entryList(QStringList{QStringLiteral("*-server.conf")}, QDir::Files);
+      QDir(oldSettingsDir)
+          .entryList(
+              QStringList{QStringLiteral("*-server.conf"), QStringLiteral("deskflow-server-swap.conf")}, QDir::Files
+          );
   for (const QString &name : oldServerConfigs) {
     if (!copyOverwrite(QDir(oldSettingsDir).filePath(name), QDir(newSettingsDir).filePath(name))) {
       return false;
@@ -177,6 +226,7 @@ bool importLegacyPortableSettingsIfPristine(
   if (importedFrom != nullptr) {
     *importedFrom = oldSettingsDir;
   }
+  rewriteImportedPaths(portableSettingsFile, oldSettingsDir, newSettingsDir);
   return true;
 }
 

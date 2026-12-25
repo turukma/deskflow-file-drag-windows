@@ -36,6 +36,7 @@ class PortableSettingsImportTests : public QObject
 
 private Q_SLOTS:
   void importsNewestPristinePortableSettings();
+  void rewritesPathsAfterImport();
   void doesNotOverwriteChosenMode();
   void ignoresOldConfigWithoutMode();
 };
@@ -67,6 +68,54 @@ void PortableSettingsImportTests::importsNewestPristinePortableSettings()
   QCOMPARE(imported.value(QStringLiteral("client/remoteHost")).toString(), QStringLiteral("192.168.1.50"));
   QVERIFY(QFileInfo::exists(newFolder.filePath(QStringLiteral("settings/tls/trusted-servers"))));
   QVERIFY(QFileInfo::exists(newFolder.filePath(QStringLiteral("settings/Deskflow-server.conf"))));
+}
+
+void PortableSettingsImportTests::rewritesPathsAfterImport()
+{
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QDir root(dir.path());
+  const QDir oldFolder(root.filePath(QStringLiteral("Old")));
+  QVERIFY(QDir().mkpath(oldFolder.filePath(QStringLiteral("settings/tls"))));
+  writeText(oldFolder.filePath(QStringLiteral("deskflow.exe")), "old");
+  writeText(oldFolder.filePath(QStringLiteral("settings/tls/deskflow.pem")), "old certificate");
+  writeText(oldFolder.filePath(QStringLiteral("settings/deskflow-server-swap.conf")), "section: links\n");
+
+  QSettings oldConf(oldFolder.filePath(QStringLiteral("settings/Deskflow.conf")), QSettings::IniFormat);
+  oldConf.setValue(QStringLiteral("core/coreMode"), 1);
+  oldConf.setValue(
+      QStringLiteral("security/certificate"), oldFolder.filePath(QStringLiteral("settings/tls/deskflow.pem"))
+  );
+  oldConf.setValue(QStringLiteral("log/file"), oldFolder.filePath(QStringLiteral("deskflow.log")));
+  oldConf.setValue(QStringLiteral("server/externalConfig"), true);
+  oldConf.setValue(
+      QStringLiteral("server/externalConfigFile"),
+      oldFolder.filePath(QStringLiteral("settings/deskflow-server-swap.conf"))
+  );
+  oldConf.sync();
+
+  const QDir newFolder(root.filePath(QStringLiteral("New")));
+  const QString newConfig = newFolder.filePath(QStringLiteral("settings/Deskflow.conf"));
+  QSettings newConf(newConfig, QSettings::IniFormat);
+  newConf.setValue(QStringLiteral("core/coreMode"), 0);
+  newConf.sync();
+
+  QVERIFY(deskflow::importLegacyPortableSettingsIfPristine(newConfig, {root.path()}));
+  const QSettings imported(newConfig, QSettings::IniFormat);
+  QCOMPARE(
+      QDir::cleanPath(imported.value(QStringLiteral("security/certificate")).toString()),
+      QDir::cleanPath(newFolder.filePath(QStringLiteral("settings/tls/deskflow.pem")))
+  );
+  QCOMPARE(
+      QDir::cleanPath(imported.value(QStringLiteral("log/file")).toString()),
+      QDir::cleanPath(newFolder.filePath(QStringLiteral("deskflow.log")))
+  );
+  QCOMPARE(
+      QDir::cleanPath(imported.value(QStringLiteral("server/externalConfigFile")).toString()),
+      QDir::cleanPath(newFolder.filePath(QStringLiteral("settings/deskflow-server-swap.conf")))
+  );
+  QVERIFY(QFileInfo::exists(newFolder.filePath(QStringLiteral("settings/deskflow-server-swap.conf"))));
+  QVERIFY(QFileInfo::exists(newFolder.filePath(QStringLiteral("settings/tls/deskflow.pem"))));
 }
 
 void PortableSettingsImportTests::doesNotOverwriteChosenMode()

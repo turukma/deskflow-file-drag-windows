@@ -23,6 +23,7 @@ private Q_SLOTS:
   void requestSwitchToComputer_1_9_sendsSwitchRequest();
   void parseHandshakeMessage_1_9_sendsPlatformOnce();
   void requestRoleSwap_1_9_sendsSwapRequest();
+  void parseMessage1_9_consumesUnsupportedExtensionPayload();
 
 private:
   Log m_log;

@@ -230,6 +230,8 @@ public:
   static QStringList knownComputers();
   static InputSwitchMode inputSwitchMode();
   static bool inputSwitchAvailable();
+  //! Cursor-lock warnings are useful even when role switching itself is Off.
+  static bool cursorWarningsAvailable();
 
 Q_SIGNALS:
   void settingsChanged(const QString key);

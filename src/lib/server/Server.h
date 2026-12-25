@@ -361,6 +361,9 @@ private:
   void handleToggleComputerEvent(const Event &);
   void handleKeyboardBroadcastEvent(const Event &event);
   void handleLockCursorToComputerEvent(const Event &event);
+  //! Drop ScrollLock/role-swap hotkeys previously added at runtime before adding fresh ones.
+  void removeGeneratedInputRules();
+  uint32_t m_generatedRuleCount = 0;
 
   // event processing
   void onClipboardChanged(const BaseClientProxy *sender, ClipboardID id, uint32_t seqNum);

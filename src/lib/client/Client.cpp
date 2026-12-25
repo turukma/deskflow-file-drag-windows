@@ -829,8 +829,11 @@ uint32_t Client::fileDragCapabilities() const
   // Background jobs use the same helper-independent capability handshake. They are
   // only meaningful on a role with a file-transfer manager (positive bits in platform).
   caps |= platform & (kCapJobs | kCapClipboardFiles);
+  caps |= kCapCursorSwitch;
   if (Settings::inputSwitchAvailable()) {
     caps |= kCapRoleSwap;
+  }
+  if (Settings::cursorWarningsAvailable()) {
     caps |= kCapCursorLock;
     caps |= kCapCursorBubble;
   }
@@ -1115,12 +1118,14 @@ void Client::activeComputerChanged(const std::string &active, const std::string 
 
 void Client::cursorLockChanged(bool locked) const
 {
-  ipcSendToClient(QStringLiteral("cursorLock"), locked ? QStringLiteral("1") : QStringLiteral("0"));
+  // Use the cached/transient path so a reconnecting GUI cannot get a stale
+  // cursorLock=0 snapshot after this client saw a lock.
+  ipcSendCursorLock(locked);
 }
 
 void Client::cursorLockBlocked() const
 {
-  ipcSendToClient(QStringLiteral("cursorLockBlocked"));
+  ipcSendTransientToClient(QStringLiteral("cursorLockBlocked"));
 }
 
 void Client::swapInfoReceived(uint32_t edges, const std::string &config)

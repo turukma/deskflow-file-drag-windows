@@ -40,6 +40,34 @@
 
 using namespace deskflow::server;
 
+namespace {
+
+bool isGeneratedRoleSwapBlockAt(InputFilter *filter, uint32_t start)
+{
+  if (filter == nullptr || filter->getNumRules() < start + 5) {
+    return false;
+  }
+  static const char *const otherRules[] = {
+      "keystroke(Control+Alt+Super+Left) = switchInDirection(left)",
+      "keystroke(Control+Alt+Super+Right) = switchInDirection(right)",
+      "keystroke(Control+Alt+Super+Up) = switchInDirection(up)",
+      "keystroke(Control+Alt+Super+Down) = switchInDirection(down)",
+  };
+  static const auto mRulePrefix = std::string("keystroke(Control+Alt+Super+m) = switchToScreen(");
+  const auto mRule = filter->getRule(start).format();
+  if (mRule.compare(0, mRulePrefix.size(), mRulePrefix) != 0) {
+    return false;
+  }
+  for (uint32_t i = 0; i < 4; ++i) {
+    if (filter->getRule(start + i + 1).format() != otherRules[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // namespace
+
 //
 // Server
 //
@@ -154,7 +182,7 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
   if (!m_disableLockToComputer && (m_primaryClient->getToggleMask() & KeyModifierScrollLock)) {
     LOG_INFO("scroll lock is on, locking cursor to computer");
     m_lockedToComputer = true;
-  } else if (m_defaultLockToComputerState) {
+  } else if (!m_disableLockToComputer && m_defaultLockToComputerState) {
     LOG_INFO("default computer lock is on, locking cursor to computer");
     m_lockedToComputer = true;
   }
@@ -215,6 +243,34 @@ size_t Server::getMaximumClipboardSizeBytes() const
   return m_maximumClipboardSize * 1024;
 }
 
+void Server::removeGeneratedInputRules()
+{
+  if (m_inputFilter == nullptr) {
+    return;
+  }
+  if (m_generatedRuleCount > 0) {
+    // We only count the M/arrow block appended by the previous setConfig pass.
+    const uint32_t removeCount = std::min(m_generatedRuleCount, m_inputFilter->getNumRules());
+    for (uint32_t i = 0; i < removeCount; ++i) {
+      m_inputFilter->removeFilterRule(m_inputFilter->getNumRules() - 1);
+    }
+    m_generatedRuleCount = 0;
+    return;
+  }
+  // A layout saved by an older build also carries the generated role-swap
+  // block at the very end. Remove only complete trailing blocks (M + four
+  // arrows), never an arbitrary user rule that merely looks similar.
+  while (m_inputFilter->getNumRules() >= 5) {
+    const uint32_t blockStart = m_inputFilter->getNumRules() - 5;
+    if (!isGeneratedRoleSwapBlockAt(m_inputFilter, blockStart)) {
+      break;
+    }
+    for (uint32_t i = 0; i < 5; ++i) {
+      m_inputFilter->removeFilterRule(m_inputFilter->getNumRules() - 1);
+    }
+  }
+}
+
 bool Server::setConfig(const ServerConfig &config)
 {
   // refuse configuration if it doesn't include the primary computer
@@ -228,6 +284,12 @@ bool Server::setConfig(const ServerConfig &config)
 
   // cut over
   processOptions();
+
+  // The generated hotkeys below are appended to the same InputFilter that is
+  // serialized with the layout. Replacing them on every setConfig keeps a
+  // transferred layout free of duplicate M/arrow rules and makes sure they point
+  // at the current primary computer rather than at the old server.
+  removeGeneratedInputRules();
 
   // add ScrollLock as a hotkey to lock to the computer.  this was a
   // built-in feature in earlier releases and is now supported via
@@ -253,6 +315,7 @@ bool Server::setConfig(const ServerConfig &config)
       InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, key));
       rule.adoptAction(new InputFilter::SwitchToComputerAction(m_events, getName(m_primaryClient)), true);
       m_inputFilter->addFilterRule(rule);
+      ++m_generatedRuleCount;
     }
 
     // ctrl+alt+super+arrow moves the cursor to the computer on that side (control+option+command
@@ -268,6 +331,7 @@ bool Server::setConfig(const ServerConfig &config)
         InputFilter::Rule rule(new InputFilter::KeystrokeCondition(m_events, info));
         rule.adoptAction(new InputFilter::SwitchInDirectionAction(m_events, dir), true);
         m_inputFilter->addFilterRule(rule);
+        ++m_generatedRuleCount;
       }
     }
   }
@@ -528,10 +592,13 @@ void Server::notifyActiveComputer() const
 
 void Server::notifyCursorLockChanged() const
 {
-  ipcSendCursorLock(m_lockedToComputer);
+  // Locking can be disabled independently of the Scroll Lock toggle mask.
+  // Only the effective block state is shown as a warning in the GUI.
+  const bool effectiveLocked = m_lockedToComputer && !m_disableLockToComputer;
+  ipcSendCursorLock(effectiveLocked);
   for (const auto &[name, client] : m_clients) {
     if (client != nullptr && client != m_primaryClient) {
-      client->cursorLockChanged(m_lockedToComputer);
+      client->cursorLockChanged(effectiveLocked);
     }
   }
 }
@@ -543,7 +610,7 @@ void Server::notifyCursorLockBlocked()
   }
   m_cursorLockBubbleTimer.reset();
   if (m_active == m_primaryClient) {
-    ipcSendToClient(QStringLiteral("cursorLockBlocked"));
+    ipcSendTransientToClient(QStringLiteral("cursorLockBlocked"));
   } else if (m_active != nullptr) {
     m_active->cursorLockBlocked();
   }
@@ -1325,6 +1392,8 @@ void Server::processOptions()
   }
 
   bool newRelativeMoves = m_relativeMoves;
+  const bool oldDisableLock = m_disableLockToComputer;
+  const bool oldDefaultLock = m_defaultLockToComputerState;
   for (auto [optionId, optionValue] : *options) {
     const OptionID id = optionId;
     const OptionValue value = optionValue;
@@ -1368,6 +1437,9 @@ void Server::processOptions()
   }
   m_relativeMoves = newRelativeMoves;
   m_protocol = Settings::networkProtocol();
+  if (oldDisableLock != m_disableLockToComputer || oldDefaultLock != m_defaultLockToComputerState) {
+    notifyCursorLockChanged();
+  }
 }
 
 void Server::handleShapeChanged(BaseClientProxy *client)
@@ -2363,8 +2435,11 @@ using deskflow::filedrag::Message;
 uint32_t Server::fileDragLocalCapabilities() const
 {
   uint32_t caps = m_primaryClient != nullptr ? m_primaryClient->fileDragCapabilities() : deskflow::filedrag::kCapNone;
+  caps |= deskflow::filedrag::kCapCursorSwitch;
   if (Settings::inputSwitchAvailable()) {
     caps |= deskflow::filedrag::kCapRoleSwap;
+  }
+  if (Settings::cursorWarningsAvailable()) {
     caps |= deskflow::filedrag::kCapCursorLock;
     caps |= deskflow::filedrag::kCapCursorBubble;
   }

@@ -53,6 +53,8 @@ enum Capability : uint32_t
   kCapCursorLock = 1u << 6,
   /// Can show the playful "Scroll Lock is holding the cursor" bubble (DSBB).
   kCapCursorBubble = 1u << 7,
+  /// Can handle DSWR cursor-switch requests independently of role swapping.
+  kCapCursorSwitch = 1u << 8,
 };
 
 //! Bits that must be negotiated in addition to the original 1.9 capability bits
@@ -87,6 +89,12 @@ constexpr bool cursorLockAvailable(uint32_t localCaps, uint32_t peerCaps)
 constexpr bool cursorBubbleAvailable(uint32_t localCaps, uint32_t peerCaps)
 {
   return (localCaps & kCapCursorBubble) != 0 && (peerCaps & kCapCursorBubble) != 0;
+}
+
+//! True when both peers can exchange cursor-switch requests (DSWR) in any mode
+constexpr bool cursorSwitchAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapCursorSwitch) != 0 && (peerCaps & kCapCursorSwitch) != 0;
 }
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps

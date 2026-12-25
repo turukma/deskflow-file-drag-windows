@@ -48,6 +48,15 @@ bool Settings::inputSwitchAvailable()
 #endif
 }
 
+bool Settings::cursorWarningsAvailable()
+{
+#ifdef Q_OS_WIN
+  return value(Core::ProcessMode).value<ProcessMode>() == ProcessMode::Desktop;
+#else
+  return false;
+#endif
+}
+
 void Settings::setSettingsFile(const QString &settingsFile)
 {
   if (Settings::settingsFile() == settingsFile) {

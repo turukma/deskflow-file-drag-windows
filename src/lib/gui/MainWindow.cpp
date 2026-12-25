@@ -472,7 +472,15 @@ void MainWindow::startCore()
 void MainWindow::stopCore()
 {
   qDebug() << "stopping core process";
+  ++m_roleSwapStartGeneration;
+  if (!m_roleSwapRole.isEmpty()) {
+    qWarning("role swap: cancelled by manual stop");
+    m_roleSwapRole.clear();
+    if (m_roleSwapTimer != nullptr)
+      m_roleSwapTimer->stop();
+  }
   m_coreProcess.stop();
+  updateSwitchMenu();
   m_actionStartCore->setVisible(true);
   m_actionRestartCore->setVisible(false);
 }
@@ -571,6 +579,13 @@ void MainWindow::coreModeToggled(bool checked)
   // only react to toggle on to avoid calling everything twice when the user switches modes
   if (!checked)
     return;
+  ++m_roleSwapStartGeneration;
+  if (!m_roleSwapRole.isEmpty()) {
+    qWarning("role swap: cancelled by changing the mode");
+    m_roleSwapRole.clear();
+    if (m_roleSwapTimer != nullptr)
+      m_roleSwapTimer->stop();
+  }
 
   Settings::CoreMode mode = Settings::CoreMode::None;
 
@@ -589,6 +604,7 @@ void MainWindow::coreModeToggled(bool checked)
   Settings::save();
 
   updateModeControls();
+  updateSwitchMenu();
 }
 
 void MainWindow::updateModeControls()
@@ -1060,6 +1076,9 @@ void MainWindow::shareTrustAcrossRoles()
 
 void MainWindow::startCoreWhenStopped(int attempts)
 {
+  // A pending poll belongs to the role swap that scheduled it. A manual stop
+  // or mode change bumps the generation, so it must not restart the core.
+  const int generation = m_roleSwapStartGeneration;
   if (m_coreProcess.processState() == ProcessState::Stopped) {
     startCore();
     return;
@@ -1068,7 +1087,10 @@ void MainWindow::startCoreWhenStopped(int attempts)
     qWarning("role swap: the core didn't stop in time, not restarting it");
     return;
   }
-  QTimer::singleShot(200, this, [this, attempts] { startCoreWhenStopped(attempts - 1); });
+  QTimer::singleShot(200, this, [this, attempts, generation] {
+    if (generation == m_roleSwapStartGeneration)
+      startCoreWhenStopped(attempts - 1);
+  });
 }
 
 void MainWindow::setupActiveComputerBar()

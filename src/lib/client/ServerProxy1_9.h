@@ -39,14 +39,14 @@ private:
   ConnectionResult fileDragMessage(const uint8_t *code);
 
   //! Read a DACT message and pass it on to the client.
-  void activeComputer();
+  void activeComputer(bool supported);
 
   //! Read a DSLK message and pass the lock state on to the GUI.
-  void cursorLock();
+  void cursorLock(bool supported);
   void cursorLockBlocked();
 
   //! Read a DSWI message and pass it on to the client.
-  void swapInfo();
+  void swapInfo(bool supported);
 
   //! Handle the messages added in 1.9; returns false if \p code isn't one of them.
   bool parseMessage1_9(const uint8_t *code);

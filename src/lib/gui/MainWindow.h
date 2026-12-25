@@ -216,6 +216,7 @@ private:
   QList<QAction *> m_switchActions;
   QTimer *m_roleSwapTimer = nullptr;
   QTimer *m_autoPauseTimer = nullptr;
+  int m_roleSwapStartGeneration = 0;
   bool m_autoPaused = false;
   QString m_roleSwapRole; // the role a swap in progress is changing to, empty if none
   QWidget *m_activeComputerBar = nullptr;

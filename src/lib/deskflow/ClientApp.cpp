@@ -175,6 +175,11 @@ void ClientApp::handleClientConnected()
 {
   LOG_DEBUG("connected to server");
   ipcSendConnectionState(deskflow::core::ConnectionState::Connected);
+  if (!Settings::inputSwitchAvailable()) {
+    // In Off mode no swap layout is sent, but the watchdog that returns the
+    // cursor when a UAC/secure desktop appears must still be running.
+    startEdgePushDetector();
+  }
   // Reset server index on successful connection
   m_currentServerIndex = 0;
   m_lastServerAddressIndex = 0;
@@ -229,6 +234,9 @@ void ClientApp::handleClientDisconnected()
   m_retryCount = 0;
   LOG_DEBUG("disconnected from server");
   ipcSendConnectionState(deskflow::core::ConnectionState::Disconnected);
+  // The server sends the lock state again after reconnecting. Clear the cached
+  // value here so an identical 'locked' state is not deduplicated by setCursorLocked.
+  ipcSendCursorLock(false);
   ipcSendActiveComputer({}, {});
   m_edgePushDetector.reset();
   if (!m_suspended) {
@@ -239,14 +247,18 @@ void ClientApp::handleClientDisconnected()
 void ClientApp::startEdgePushDetector()
 {
   m_edgePushDetector.reset();
-  if (m_client == nullptr || !Settings::inputSwitchAvailable() || !m_client->roleSwapSupported()) {
+  if (m_client == nullptr) {
+    return;
+  }
+  const bool switching = Settings::inputSwitchAvailable();
+  if (switching ? !m_client->roleSwapSupported() : !Settings::cursorWarningsAvailable()) {
     return;
   }
 
   // the detector calls back from its own thread; hand over to the event thread
   auto *events = getEvents();
   m_edgePushDetector = deskflow::EdgePushDetector::create(
-      m_client->swapEdges(),
+      switching ? m_client->swapEdges() : 0,
       [events] { events->addEvent(Event(EventTypes::AppRoleSwapRequest, events->getSystemTarget())); },
       [events] {
         // an empty name asks the server to take the cursor back
@@ -260,6 +272,11 @@ void ClientApp::startEdgePushDetector()
 void ClientApp::requestRoleSwap()
 {
   if (m_client == nullptr || !Settings::inputSwitchAvailable() || !m_client->roleSwapSupported()) {
+    return;
+  }
+  if (m_clientComputer != nullptr && m_clientComputer->getPlatformComputer() != nullptr &&
+      m_clientComputer->getPlatformComputer()->fileTransferBusy()) {
+    LOG_INFO("ignoring role swap request: a local file transfer is in progress");
     return;
   }
 

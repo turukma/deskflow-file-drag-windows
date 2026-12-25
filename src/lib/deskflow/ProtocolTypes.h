@@ -1555,7 +1555,7 @@ extern const char *const kMsgDSwapInvite;
  *
  * The client shows the same visible warning as the server GUI (and a tray
  * tooltip) so the user does not have to find "locked to computer" in a log.
- * Only sent when both sides negotiated kCapRoleSwap.
+ * Only sent when both sides negotiated kCapCursorLock.
  *
  * @since Protocol version 1.9
  */

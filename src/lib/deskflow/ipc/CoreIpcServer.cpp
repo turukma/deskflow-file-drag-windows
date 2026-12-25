@@ -115,7 +115,7 @@ void CoreIpcServer::setCursorLocked(bool locked)
     return;
   }
   m_cursorLocked = locked;
-  broadcastCommand(QStringLiteral("cursorLock"), locked ? QStringLiteral("1") : QStringLiteral("0"));
+  broadcastTransientCommand(QStringLiteral("cursorLock"), locked ? QStringLiteral("1") : QStringLiteral("0"));
 }
 
 QString CoreIpcServer::cursorLockMessage() const

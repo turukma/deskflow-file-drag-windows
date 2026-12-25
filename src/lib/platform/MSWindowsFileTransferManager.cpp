@@ -1723,7 +1723,9 @@ QString MSWindowsFileTransferManager::jobsSnapshotJson() const
 bool MSWindowsFileTransferManager::hasActiveJobs() const
 {
   for (const auto &job : m_impl->jobs) {
-    if (job != nullptr && !isTerminal(job->phase)) {
+    // Ready is only waiting for the user to paste the already transferred files;
+    // it does not own an in-flight transfer and must not block a role swap.
+    if (job != nullptr && !isTerminal(job->phase) && job->phase != Phase::Ready) {
       return true;
     }
   }

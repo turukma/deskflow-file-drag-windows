@@ -66,6 +66,14 @@ uint32_t ServerProxy1_9::fileDragPeerCapabilities() const
 
 void ServerProxy1_9::requestSwitchToComputer(const std::string &computer)
 {
+  // DSWR is also used by the Off-mode UAC watchdog to ask for the cursor back.
+  // Both role-swap peers and cursor-lock-capable peers know this message; old
+  // file-transfer-only peers (0x1f) don't.
+  if (!cursorSwitchAvailable(m_localCaps, m_peerCaps) && !roleSwapAvailable(m_localCaps, m_peerCaps) &&
+      !cursorLockAvailable(m_localCaps, m_peerCaps)) {
+    LOG_WARN("can't request a cursor switch: the server does not support the two-way extension");
+    return;
+  }
   LOG_DEBUG("asking server to switch to \"%s\"", computer.c_str());
   ProtocolUtil::writef(getStream(), kMsgDSwitchRequest, &computer);
 }
@@ -134,7 +142,8 @@ ServerProxy::ConnectionResult ServerProxy1_9::fileDragMessage(const uint8_t *cod
         reverseDragAvailable(m_peerCaps, getClient()->fileDragCapabilities()) ? "yes" : "no"
     );
     getClient()->fileTransferCapsChanged();
-    if (!m_sentPlatform && roleSwapAvailable(m_localCaps, m_peerCaps)) {
+    if (!m_sentPlatform &&
+        (roleSwapAvailable(m_localCaps, m_peerCaps) || cursorLockAvailable(m_localCaps, m_peerCaps))) {
       m_sentPlatform = true;
       const auto platform = deskflow::localPlatformName();
       ProtocolUtil::writef(getStream(), kMsgDPlatform, &platform);
@@ -188,24 +197,15 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
   const bool cursorLockSupported = cursorLockAvailable(m_localCaps, m_peerCaps);
   const bool cursorBubbleSupported = cursorBubbleAvailable(m_localCaps, m_peerCaps);
   if (memcmp(code, kMsgDActiveComputer, 4) == 0) {
-    if (!roleSwapSupported) {
-      return true;
-    }
-    activeComputer();
+    activeComputer(roleSwapSupported);
     return true;
   }
   if (memcmp(code, kMsgDSwapInfo, 4) == 0) {
-    if (!roleSwapSupported) {
-      return true;
-    }
-    swapInfo();
+    swapInfo(roleSwapSupported);
     return true;
   }
   if (memcmp(code, kMsgDCursorLock, 4) == 0) {
-    if (!cursorLockSupported) {
-      return true;
-    }
-    cursorLock();
+    cursorLock(cursorLockSupported);
     return true;
   }
   if (memcmp(code, kMsgDCursorBubble, 4) == 0) {
@@ -234,28 +234,46 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
   return false;
 }
 
-void ServerProxy1_9::swapInfo()
+void ServerProxy1_9::swapInfo(bool supported)
 {
   uint8_t edges = 0;
   std::string config;
-  ProtocolUtil::readf(getStream(), kMsgDSwapInfo + 4, &edges, &config);
+  if (!ProtocolUtil::readf(getStream(), kMsgDSwapInfo + 4, &edges, &config)) {
+    LOG_WARN("truncated DSWI message from server");
+    return;
+  }
+  if (!supported) {
+    return;
+  }
   LOG_DEBUG("recv swap info: edges=0x%02x", edges);
   getClient()->swapInfoReceived(edges, config);
 }
 
-void ServerProxy1_9::activeComputer()
+void ServerProxy1_9::activeComputer(bool supported)
 {
   std::string active;
   std::string computers;
-  ProtocolUtil::readf(getStream(), kMsgDActiveComputer + 4, &active, &computers);
+  if (!ProtocolUtil::readf(getStream(), kMsgDActiveComputer + 4, &active, &computers)) {
+    LOG_WARN("truncated DACT message from server");
+    return;
+  }
+  if (!supported) {
+    return;
+  }
   LOG_DEBUG("recv active computer: %s (%s)", active.c_str(), computers.c_str());
   getClient()->activeComputerChanged(active, computers);
 }
 
-void ServerProxy1_9::cursorLock()
+void ServerProxy1_9::cursorLock(bool supported)
 {
   uint8_t locked = 0;
-  ProtocolUtil::readf(getStream(), kMsgDCursorLock + 4, &locked);
+  if (!ProtocolUtil::readf(getStream(), kMsgDCursorLock + 4, &locked)) {
+    LOG_WARN("truncated DSLK message from server");
+    return;
+  }
+  if (!supported) {
+    return;
+  }
   LOG_DEBUG("recv cursor lock: %s", locked != 0 ? "locked" : "unlocked");
   getClient()->cursorLockChanged(locked != 0);
 }

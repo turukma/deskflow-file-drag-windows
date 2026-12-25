@@ -185,8 +185,9 @@ bool ClientProxy1_9::parseMessage(const uint8_t *code)
       if (roleSwapAvailable(m_localCaps, m_peerCaps)) {
         m_server->sendSwapInfo(this);
         m_server->notifyActiveComputer();
-        m_server->notifyCursorLockChanged();
       }
+      // Cursor-lock warnings have their own capability bit and also work in Off.
+      m_server->notifyCursorLockChanged();
       return true;
     }
 
