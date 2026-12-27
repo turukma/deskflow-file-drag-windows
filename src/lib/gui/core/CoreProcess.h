@@ -52,6 +52,8 @@ public:
 
   //! Ask the core to move the cursor to \p computer.
   void requestSwitchToComputer(const QString &computer);
+  //! Run the supplied click-macro JSON on the other computer.
+  void runClickMacro(const QByteArray &json);
   void requestRoleSwap();
   void offerRoleSwap();
 

@@ -77,6 +77,15 @@ void CoreIpcServer::processCommand(QLocalSocket *clientSocket, const QString &co
     writeToClientSocket(clientSocket, activeComputerMessage());
     return;
   }
+  if (command == QStringLiteral("runMacro")) {
+    if (parts.size() < 2 || parts.at(1).isEmpty()) {
+      LOG_WARN("core ipc server got runMacro without a payload");
+      return;
+    }
+    LOG_DEBUG("core ipc server got a click macro request");
+    Q_EMIT cursorMacroRequested(parts.at(1));
+    return;
+  }
   if (command == QStringLiteral("getCursorLock")) {
     writeToClientSocket(clientSocket, cursorLockMessage());
     return;

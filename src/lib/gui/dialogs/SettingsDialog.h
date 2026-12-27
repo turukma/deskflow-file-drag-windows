@@ -13,6 +13,8 @@
 
 class SettingsDialogButtonBox;
 class QComboBox;
+class QSpinBox;
+class QWidget;
 
 namespace Ui {
 class SettingsDialog;
@@ -54,6 +56,8 @@ private:
 
   /// @brief Enables controls when they should be.
   void updateControls();
+  void updateArrivalControls() const;
+  void readArrivalSettings(int &mode, int &xPercent, int &yPercent) const;
 
   /// @brief updates the setting vaule for key size.
   void updateRequestedKeySize() const;
@@ -86,6 +90,10 @@ private:
 
   bool m_interfaceSetOnLoad = false;
   QComboBox *m_inputSwitchMode = nullptr;
+  QComboBox *m_arrivalPlace = nullptr;
+  QSpinBox *m_arrivalX = nullptr;
+  QSpinBox *m_arrivalY = nullptr;
+  QWidget *m_arrivalCustomRow = nullptr;
   std::unique_ptr<Ui::SettingsDialog> ui;
   const ServerConfig &m_serverConfig;
   SettingsDialogButtonBox *m_buttonBox = nullptr;

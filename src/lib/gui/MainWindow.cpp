@@ -15,12 +15,14 @@
 #include "StyleUtils.h"
 
 #include "dialogs/AboutDialog.h"
+#include "dialogs/ClickMacroDialog.h"
 #include "dialogs/ClientConfigDialog.h"
 #include "dialogs/FingerprintDialog.h"
 #include "dialogs/HelpDialog.h"
 #include "dialogs/ServerConfigDialog.h"
 #include "dialogs/SettingsDialog.h"
 
+#include "common/CursorMacro.h"
 #include "common/PlatformInfo.h"
 #include "common/Settings.h"
 #include "common/UrlConstants.h"
@@ -60,6 +62,7 @@
 #include <QStandardPaths>
 #include <QStyle>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -83,6 +86,7 @@ MainWindow::MainWindow()
       m_menuEdit{new QMenu(this)},
       m_menuView{new QMenu(this)},
       m_menuControl{new QMenu(this)},
+      m_macroMenu{new QMenu(QStringLiteral("Сценарии кликов"), this)},
       m_menuHelp{new QMenu(this)},
       m_actionAbout{new QAction(this)},
       m_actionMinimize{new QAction(this)},
@@ -767,6 +771,8 @@ void MainWindow::createMenuBar()
   m_menuControl->addAction(m_actionPauseAuto);
   m_menuControl->addSeparator();
   m_menuControl->addAction(m_actionInputSwitchSettings);
+  m_menuControl->addSeparator();
+  m_menuControl->addMenu(m_macroMenu);
 
   m_menuHelp->addAction(m_actionAbout);
   m_menuHelp->addAction(m_actionShowHelp);
@@ -779,6 +785,7 @@ void MainWindow::createMenuBar()
   menuBar->addMenu(m_menuHelp);
 
   setMenuBar(menuBar);
+  updateMacroMenu();
 }
 
 void MainWindow::setupTrayIcon()
@@ -789,6 +796,7 @@ void MainWindow::setupTrayIcon()
        m_actionRestore, m_actionTrayQuit}
   );
   trayMenu->insertAction(trayMenu->actions().constFirst(), m_actionTakeControl);
+  trayMenu->insertMenu(m_actionTakeControl, m_macroMenu);
   trayMenu->insertAction(m_actionTakeControl, m_actionPauseAuto);
   trayMenu->insertSeparator(m_actionMinimize);
   trayMenu->insertSeparator(m_actionTrayQuit);
@@ -826,6 +834,8 @@ void MainWindow::updateSwitchMenu()
 {
   if (m_trayMenu == nullptr)
     return;
+
+  updateMacroMenu();
 
   for (auto *action : std::as_const(m_switchActions)) {
     m_trayMenu->removeAction(action);
@@ -896,6 +906,76 @@ void MainWindow::updateSwitchMenu()
 
   const auto existing = m_trayMenu->actions();
   m_trayMenu->insertActions(existing.isEmpty() ? nullptr : existing.first(), m_switchActions);
+}
+
+void MainWindow::updateMacroMenu()
+{
+  if (m_macroMenu == nullptr) {
+    return;
+  }
+
+  m_macroMenu->clear();
+  const auto macros = deskflow::cursors::macrosFromSettings(Settings::value(Settings::InputSwitch::Macros).toString());
+  const bool canRun = Settings::inputSwitchAvailable() && m_coreProcess.isStarted() && !m_activeComputer.isEmpty() &&
+                      m_computers.size() == 2 && m_roleSwapRole.isEmpty();
+
+  if (macros.isEmpty()) {
+    auto *empty = m_macroMenu->addAction(QStringLiteral("Сценариев пока нет"));
+    empty->setEnabled(false);
+  } else {
+    if (!canRun) {
+      QString why;
+      if (!Settings::inputSwitchAvailable()) {
+        why = QStringLiteral("включите быструю смену сервера");
+      } else if (!m_coreProcess.isStarted()) {
+        why = QStringLiteral("запустите Deskflow");
+      } else if (m_computers.size() != 2) {
+        why = QStringLiteral("нужны ровно два подключённых компьютера");
+      } else if (!m_roleSwapRole.isEmpty()) {
+        why = QStringLiteral("идёт смена ролей — подождите");
+      } else {
+        why = QStringLiteral("нужен активный компьютер");
+      }
+      auto *reason = m_macroMenu->addAction(QStringLiteral("Недоступно: %1").arg(why));
+      reason->setEnabled(false);
+      m_macroMenu->addSeparator();
+    }
+
+    for (const auto &macro : macros) {
+      auto *action = m_macroMenu->addAction(
+          QStringLiteral("Выполнить: %1").arg(QString(macro.name).replace('&', QStringLiteral("&&")))
+      );
+      action->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-start")));
+      action->setEnabled(canRun);
+      const auto payload = deskflow::cursors::macroToPayload(macro);
+      connect(action, &QAction::triggered, this, [this, payload] { m_coreProcess.runClickMacro(payload); });
+    }
+  }
+
+  m_macroMenu->addSeparator();
+  auto *settings = m_macroMenu->addAction(QStringLiteral("Настроить сценарии кликов…"));
+  connect(settings, &QAction::triggered, this, &MainWindow::openClickMacros);
+}
+
+void MainWindow::openClickMacros()
+{
+  const auto macros = deskflow::cursors::macrosFromSettings(Settings::value(Settings::InputSwitch::Macros).toString());
+  const bool canRunNow = Settings::inputSwitchAvailable() && m_coreProcess.isStarted() && !m_activeComputer.isEmpty() &&
+                         m_computers.size() == 2 && m_roleSwapRole.isEmpty();
+  ClickMacroDialog dialog(this, macros, canRunNow);
+  if (dialog.exec() != QDialog::Accepted) {
+    return;
+  }
+
+  const auto edited = dialog.macros();
+  Settings::setValue(Settings::InputSwitch::Macros, deskflow::cursors::macrosToSettings(edited));
+  Settings::save();
+  updateMacroMenu();
+
+  const int runIndex = dialog.runMacroAfterSave();
+  if (runIndex >= 0 && runIndex < edited.size()) {
+    m_coreProcess.runClickMacro(deskflow::cursors::macroToPayload(edited.at(runIndex)));
+  }
 }
 
 void MainWindow::pauseAutoSwitch()
@@ -1167,6 +1247,15 @@ void MainWindow::updateActiveComputerBar()
       });
       m_activeComputerButtons->addWidget(button);
     }
+
+    auto *macroButton = new QToolButton(m_activeComputerBar);
+    macroButton->setObjectName(QStringLiteral("btnClickMacros"));
+    macroButton->setText(QStringLiteral("Сценарии кликов"));
+    macroButton->setPopupMode(QToolButton::InstantPopup);
+    macroButton->setMenu(m_macroMenu);
+    macroButton->setToolTip(QStringLiteral("Клики мышью на другом ПК по сценарию с возвратом курсора на прежнее место.")
+    );
+    m_activeComputerButtons->addWidget(macroButton);
   }
 
   // isHidden, not isVisible: the main window itself may be hidden in the tray

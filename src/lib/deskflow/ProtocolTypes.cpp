@@ -76,6 +76,7 @@ const char *const kMsgDSwapInvite = "DSIV";
 const char *const kMsgDCursorLock = "DSLK%1i";
 const char *const kMsgDCursorBubble = "DSBB";
 const char *const kMsgDCursorArrival = "DSAE";
+const char *const kMsgDCursorMacro = "DSMC%s";
 const char *const kMsgQInfo = "QINF";
 const char *const kMsgEIncompatible = "EICV%2i%2i";
 const char *const kMsgEBusy = "EBSY";

@@ -90,6 +90,12 @@ public:
   {
     //! Off (classic Deskflow), Manual (tray / hotkey role swap), Auto (local mouse motion)
     inline static const auto Mode = QStringLiteral("inputSwitch/mode");
+    //! Where an intentional cursor jump lands on the target computer.
+    inline static const auto ArrivalMode = QStringLiteral("inputSwitch/arrivalMode");
+    inline static const auto ArrivalXPercent = QStringLiteral("inputSwitch/arrivalXPercent");
+    inline static const auto ArrivalYPercent = QStringLiteral("inputSwitch/arrivalYPercent");
+    //! Click macros, stored as CursorMacro JSON.
+    inline static const auto Macros = QStringLiteral("inputSwitch/macros");
   };
   struct Log
   {
@@ -201,6 +207,14 @@ public:
   };
   Q_ENUM(InputSwitchMode)
 
+  enum CursorArrivalMode
+  {
+    CursorArrivalCenter = 0,
+    CursorArrivalLast = 1,
+    CursorArrivalCustom = 2
+  };
+  Q_ENUM(CursorArrivalMode)
+
   static Settings *instance();
   static void setSettingsFile(const QString &settingsFile = QString());
   static void setStateFile(const QString &stateFile = QString());
@@ -229,6 +243,7 @@ public:
   static QVariant computerDefaults(const QString &key);
   static QStringList knownComputers();
   static InputSwitchMode inputSwitchMode();
+  static CursorArrivalMode cursorArrivalMode();
   static bool inputSwitchAvailable();
   //! Cursor-lock warnings are useful even when role switching itself is Off.
   static bool cursorWarningsAvailable();
@@ -333,6 +348,10 @@ private:
     , Gui::ShowVersionInTitle
     , Gui::IgnoreMissingKeyboardLayouts
     , InputSwitch::Mode
+    , InputSwitch::ArrivalMode
+    , InputSwitch::ArrivalXPercent
+    , InputSwitch::ArrivalYPercent
+    , InputSwitch::Macros
     , Security::Certificate
     , Security::CheckPeers
     , Security::KeySize

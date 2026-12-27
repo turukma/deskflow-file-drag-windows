@@ -29,6 +29,7 @@ public:
   void fileDragSend(const deskflow::filedrag::Message &message) override;
   uint32_t fileDragPeerCapabilities() const override;
   void requestSwitchToComputer(const std::string &computer) override;
+  void requestCursorMacro(const std::string &payload) override;
   void requestRoleSwap(const std::string &hosts) override;
 
 protected:

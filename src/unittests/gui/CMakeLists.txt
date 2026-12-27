@@ -24,3 +24,10 @@ create_test(
   SOURCE StatusBarTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
 )
+
+create_test(
+  NAME ClickMacroDialogTests
+  DEPENDS gui
+  SOURCE ClickMacroDialogTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
+)

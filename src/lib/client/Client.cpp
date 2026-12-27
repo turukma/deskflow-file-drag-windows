@@ -832,6 +832,7 @@ uint32_t Client::fileDragCapabilities() const
   caps |= kCapCursorSwitch;
   if (Settings::inputSwitchAvailable()) {
     caps |= kCapRoleSwap;
+    caps |= kCapCursorMacro;
   }
   if (Settings::cursorWarningsAvailable()) {
     caps |= kCapCursorLock;
@@ -1110,6 +1111,15 @@ void Client::requestSwitchToComputer(const std::string &computer)
     return;
   }
   m_server->requestSwitchToComputer(computer);
+}
+
+void Client::runCursorMacro(const std::string &payload)
+{
+  if (m_server == nullptr) {
+    LOG_WARN("can't run a click macro: not connected to a server");
+    return;
+  }
+  m_server->requestCursorMacro(payload);
 }
 
 void Client::activeComputerChanged(const std::string &active, const std::string &computers) const

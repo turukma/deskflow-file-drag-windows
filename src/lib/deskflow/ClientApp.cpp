@@ -426,6 +426,14 @@ int ClientApp::mainLoop()
       }
   );
 
+  // a click macro requested from the gui; the server validates and runs it on the other PC
+  getEvents()->addHandler(EventTypes::AppCursorMacroRequest, getEvents()->getSystemTarget(), [this](const auto &e) {
+    const auto *info = dynamic_cast<const deskflow::CursorMacroRequestInfo *>(e.getDataObject());
+    if (info != nullptr && m_client != nullptr) {
+      m_client->runCursorMacro(info->m_payload);
+    }
+  });
+
   // the user's own mouse was pushed toward the server (from the edge push detector)
   getEvents()->addHandler(EventTypes::AppRoleSwapRequest, getEvents()->getSystemTarget(), [this](const auto &) {
     requestRoleSwap();
@@ -440,6 +448,7 @@ int ClientApp::mainLoop()
   getEvents()->removeHandler(EventTypes::AppRoleSwapRequest, getEvents()->getSystemTarget());
   m_edgePushDetector.reset();
   getEvents()->removeHandler(EventTypes::AppSwitchToComputerRequest, getEvents()->getSystemTarget());
+  getEvents()->removeHandler(EventTypes::AppCursorMacroRequest, getEvents()->getSystemTarget());
   LOG_DEBUG("stopping client");
   stopClient();
   LOG_INFO("stopped client");

@@ -113,6 +113,10 @@ public:
   //! Handled on the event thread by ServerApp and ClientApp.
   void requestSwitchToComputer(const std::string &computer) const;
 
+  //! Run a click macro from the GUI. \p encodedPayload is base64url JSON.
+  //! Decoded here, then handled on the event thread as a validated macro payload.
+  void runCursorMacro(const std::string &encodedPayload) const;
+
   //! Ask the client core (from any thread) to request a server/client role swap.
   void requestRoleSwap();
 

@@ -10,6 +10,7 @@
 
 #include "base/Event.h"
 #include "base/Stopwatch.h"
+#include "common/CursorMacro.h"
 #include "common/NetworkProtocol.h"
 #include "deskflow/Clipboard.h"
 #include "deskflow/ClipboardTypes.h"
@@ -219,6 +220,8 @@ public:
   bool fileTransferFromPeer(BaseClientProxy *client, const deskflow::filedrag::Message &message);
   //! Move the cursor to the computer called \p computer (from the gui or a client request).
   void switchToComputerByName(const std::string &computer);
+  //! Run a validated click macro on the other computer and bring the cursor back.
+  bool runCursorMacro(const std::string &payload);
 
   //! Tell the gui and every 1.9+ client which computer has the cursor.
   void notifyActiveComputer() const;
@@ -266,6 +269,19 @@ private:
 
   // jump to computer
   void jumpToComputer(BaseClientProxy *);
+
+  //! Where a deliberate cursor jump should land on \p computer.
+  void getCursorArrivalPoint(const BaseClientProxy *computer, int32_t &x, int32_t &y) const;
+  //! Map screen percentages in the target computer's shape to a safe pixel position.
+  void getCursorPercentPoint(const BaseClientProxy *computer, int xPercent, int yPercent, int32_t &x, int32_t &y) const;
+
+  //! Timer-driven click macro playback (guarded by m_cursorMacro.active).
+  void startCursorMacroTimer(int milliseconds);
+  void stopCursorMacroTimer();
+  void handleCursorMacroTimer();
+  void finishCursorMacro();
+  void cancelCursorMacro(const char *reason);
+  void clearCursorMacro();
 
   // convert pixel position to fraction, using x or y depending on the
   // direction.
@@ -570,4 +586,22 @@ private:
 
   // physical mouse buttons held on the primary computer (bit per ButtonID)
   uint32_t m_buttonsDown = 0;
+
+  // click macro: saved origin for the exact cursor return, target and current step
+  struct CursorMacroPlayback
+  {
+    bool active = false;
+    bool returning = false;
+    BaseClientProxy *origin = nullptr;
+    BaseClientProxy *target = nullptr;
+    int32_t originX = 0;
+    int32_t originY = 0;
+    int delayMs = 300;
+    QList<deskflow::cursors::MacroStep> steps;
+    int nextStep = 0;
+  };
+  CursorMacroPlayback m_cursorMacro;
+  EventQueueTimer *m_cursorMacroTimer = nullptr;
+  // our own switchComputer calls must not look like a user interrupt
+  bool m_cursorMacroSwitching = false;
 };

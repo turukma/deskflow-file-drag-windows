@@ -559,6 +559,14 @@ int ServerApp::mainLoop()
       }
   );
 
+  // a click macro requested from the gui; the server runs it on the other computer
+  getEvents()->addHandler(EventTypes::AppCursorMacroRequest, getEvents()->getSystemTarget(), [this](const auto &e) {
+    const auto *info = dynamic_cast<const deskflow::CursorMacroRequestInfo *>(e.getDataObject());
+    if (info != nullptr && m_server != nullptr) {
+      m_server->runCursorMacro(info->m_payload);
+    }
+  });
+
   // a server-initiated "give control to the other computer" request from the gui
   getEvents()->addHandler(EventTypes::AppRoleSwapInviteRequest, getEvents()->getSystemTarget(), [this](const auto &) {
     if (m_server != nullptr) {
@@ -576,6 +584,7 @@ int ServerApp::mainLoop()
   getEvents()->removeHandler(EventTypes::ServerAppForceReconnect, getEvents()->getSystemTarget());
   getEvents()->removeHandler(EventTypes::ServerAppReloadConfig, getEvents()->getSystemTarget());
   getEvents()->removeHandler(EventTypes::AppSwitchToComputerRequest, getEvents()->getSystemTarget());
+  getEvents()->removeHandler(EventTypes::AppCursorMacroRequest, getEvents()->getSystemTarget());
   getEvents()->removeHandler(EventTypes::AppRoleSwapInviteRequest, getEvents()->getSystemTarget());
   cleanupServer();
   LOG_INFO("stopped server");

@@ -205,6 +205,7 @@ Server::~Server()
   m_events->removeHandler(PrimaryScreenSaverDeactivated, m_primaryClient->getEventTarget());
   m_events->removeHandler(FileDrag, m_primaryClient->getEventTarget());
   fileDragStopTimer();
+  stopCursorMacroTimer();
   m_events->removeHandler(PrimaryComputerFakeInputBegin, m_inputFilter);
   m_events->removeHandler(PrimaryComputerFakeInputEnd, m_inputFilter);
   m_events->removeHandler(Timer, this);
@@ -452,20 +453,15 @@ void Server::switchToComputerByName(const std::string &computer)
     return;
   }
 
-  // land in the middle of the target computer's screen. the remembered jump position is
-  // usually the edge the cursor last left through, where the slightest movement would
-  // carry it straight back.
   BaseClientProxy *target = index->second;
   int32_t x;
   int32_t y;
-  int32_t w;
-  int32_t h;
-  target->getShape(x, y, w, h);
+  getCursorArrivalPoint(target, x, y);
 
   m_active->setJumpCursorPos(m_x, m_y);
   LOG_INFO("switching to \"%s\" on request", name.c_str());
   BaseClientProxy *previous = m_active;
-  switchComputer(target, x + w / 2, y + h / 2, false);
+  switchComputer(target, x, y, false);
   if (previous != m_active && m_active == target) {
     notifyCursorArrival(target);
   }
@@ -704,6 +700,9 @@ int32_t Server::getJumpZoneSize(const BaseClientProxy *client) const
 void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool forScreensaver)
 {
   assert(dst != nullptr);
+  if (m_cursorMacro.active && !m_cursorMacroSwitching) {
+    cancelCursorMacro("the user switched computers during the macro");
+  }
 
   int32_t dx;
   int32_t dy;
@@ -830,16 +829,264 @@ void Server::jumpToComputer(BaseClientProxy *newComputer)
   // record the current cursor position on the active computer
   m_active->setJumpCursorPos(m_x, m_y);
 
-  // get the last cursor position on the target computer
+  // arrive where the user configured, or at the remembered jump position
   int32_t x;
   int32_t y;
-  newComputer->getJumpCursorPos(x, y);
+  getCursorArrivalPoint(newComputer, x, y);
 
   BaseClientProxy *previous = m_active;
   switchComputer(newComputer, x, y, false);
   if (previous != m_active && m_active == newComputer) {
     notifyCursorArrival(newComputer);
   }
+}
+
+void Server::getCursorPercentPoint(
+    const BaseClientProxy *computer, int xPercent, int yPercent, int32_t &x, int32_t &y
+) const
+{
+  auto map = [](int32_t start, int32_t size, int percent) -> int32_t {
+    if (percent < 0) {
+      percent = 0;
+    } else if (percent > 100) {
+      percent = 100;
+    }
+    if (size <= 0) {
+      return start;
+    }
+    const int64_t value = start + (static_cast<int64_t>(size) * percent) / 100;
+    return static_cast<int32_t>(value >= start + size ? start + size - 1 : value);
+  };
+
+  int32_t ax;
+  int32_t ay;
+  int32_t aw;
+  int32_t ah;
+  computer->getShape(ax, ay, aw, ah);
+  x = map(ax, aw, xPercent);
+  y = map(ay, ah, yPercent);
+}
+
+void Server::getCursorArrivalPoint(const BaseClientProxy *computer, int32_t &x, int32_t &y) const
+{
+  if (Settings::cursorArrivalMode() == Settings::CursorArrivalLast) {
+    computer->getJumpCursorPos(x, y);
+    return;
+  }
+
+  int xPercent = 50;
+  int yPercent = 50;
+  if (Settings::cursorArrivalMode() == Settings::CursorArrivalCustom) {
+    xPercent = Settings::value(Settings::InputSwitch::ArrivalXPercent).toInt();
+    yPercent = Settings::value(Settings::InputSwitch::ArrivalYPercent).toInt();
+  }
+  getCursorPercentPoint(computer, xPercent, yPercent, x, y);
+}
+
+void Server::startCursorMacroTimer(int milliseconds)
+{
+  stopCursorMacroTimer();
+  m_cursorMacroTimer = m_events->newOneShotTimer(std::max(1, milliseconds) / 1000.0, nullptr);
+  m_events->addHandler(EventTypes::Timer, m_cursorMacroTimer, [this](const auto &) { handleCursorMacroTimer(); });
+}
+
+void Server::stopCursorMacroTimer()
+{
+  if (m_cursorMacroTimer != nullptr) {
+    m_events->removeHandler(EventTypes::Timer, m_cursorMacroTimer);
+    m_events->deleteTimer(m_cursorMacroTimer);
+    m_cursorMacroTimer = nullptr;
+  }
+}
+
+void Server::clearCursorMacro()
+{
+  stopCursorMacroTimer();
+  m_cursorMacro = CursorMacroPlayback{};
+}
+
+void Server::cancelCursorMacro(const char *reason)
+{
+  if (!m_cursorMacro.active && m_cursorMacroTimer == nullptr) {
+    return;
+  }
+  LOG_INFO("cursor macro cancelled: %s", reason != nullptr ? reason : "unknown");
+  clearCursorMacro();
+}
+
+bool Server::runCursorMacro(const std::string &payload)
+{
+  using namespace deskflow::cursors;
+
+  if (m_cursorMacro.active || m_cursorMacroTimer != nullptr) {
+    LOG_WARN("cursor macro ignored: another macro is already running");
+    return false;
+  }
+  if (m_active == nullptr) {
+    LOG_WARN("cursor macro ignored: no active computer");
+    return false;
+  }
+  if (m_clients.size() != 2) {
+    LOG_WARN("cursor macro needs exactly two connected computers");
+    return false;
+  }
+  if (m_buttonsDown != 0) {
+    LOG_WARN("cursor macro ignored: a mouse button is being held");
+    return false;
+  }
+  if (m_fileDragPhase != FileDragPhase::Idle) {
+    LOG_WARN("cursor macro ignored: a file drag is in progress");
+    return false;
+  }
+
+  QString error;
+  const auto parsed = macroFromPayload(QByteArray::fromStdString(payload), &error);
+  if (!parsed) {
+    LOG_WARN("cursor macro rejected: %s", qPrintable(error));
+    return false;
+  }
+
+  BaseClientProxy *origin = m_active;
+  BaseClientProxy *target = nullptr;
+  for (const auto &[name, client] : m_clients) {
+    if (client != nullptr && client != origin) {
+      target = client;
+    }
+  }
+  if (target == nullptr) {
+    LOG_WARN("cursor macro ignored: there is no other computer");
+    return false;
+  }
+
+  const auto &firstStep = parsed->steps.at(0);
+  int32_t firstX;
+  int32_t firstY;
+  getCursorPercentPoint(target, firstStep.xPercent, firstStep.yPercent, firstX, firstY);
+
+  const int32_t originX = m_x;
+  const int32_t originY = m_y;
+  origin->setJumpCursorPos(originX, originY);
+
+  m_cursorMacroSwitching = true;
+  switchComputer(target, firstX, firstY, false);
+  m_cursorMacroSwitching = false;
+  if (m_active != target) {
+    LOG_WARN("cursor macro could not switch to \"%s\"", getName(target).c_str());
+    return false;
+  }
+
+  m_cursorMacro = CursorMacroPlayback{};
+  m_cursorMacro.active = true;
+  m_cursorMacro.origin = origin;
+  m_cursorMacro.target = target;
+  m_cursorMacro.originX = originX;
+  m_cursorMacro.originY = originY;
+  m_cursorMacro.delayMs = parsed->delayMs;
+  m_cursorMacro.steps = parsed->steps;
+  m_cursorMacro.nextStep = 0;
+
+  int32_t clicks = 0;
+  for (const auto &step : m_cursorMacro.steps) {
+    clicks += step.clicks;
+  }
+  LOG_INFO(
+      "cursor macro \"%s\" started on \"%s\": %d clicks in %d steps; returning to \"%s\" at %d,%d",
+      qPrintable(parsed->name), getName(target).c_str(), clicks, static_cast<int>(m_cursorMacro.steps.size()),
+      getName(origin).c_str(), originX, originY
+  );
+  notifyCursorArrival(target);
+  startCursorMacroTimer(m_cursorMacro.delayMs);
+  return true;
+}
+
+void Server::handleCursorMacroTimer()
+{
+  stopCursorMacroTimer();
+  if (!m_cursorMacro.active) {
+    return;
+  }
+  if (m_active != m_cursorMacro.target) {
+    cancelCursorMacro("the active computer changed");
+    return;
+  }
+  if (m_cursorMacro.returning) {
+    finishCursorMacro();
+    return;
+  }
+  if (m_cursorMacro.nextStep < 0 || m_cursorMacro.nextStep >= m_cursorMacro.steps.size()) {
+    cancelCursorMacro("the macro ended in an invalid state");
+    return;
+  }
+
+  const auto step = m_cursorMacro.steps.at(m_cursorMacro.nextStep);
+  int32_t x;
+  int32_t y;
+  getCursorPercentPoint(m_cursorMacro.target, step.xPercent, step.yPercent, x, y);
+
+  m_x = x;
+  m_y = y;
+  m_xDelta = 0;
+  m_yDelta = 0;
+  m_xDelta2 = 0;
+  m_yDelta2 = 0;
+  m_active->mouseMove(x, y);
+
+  ButtonID button = kButtonLeft;
+  switch (step.button) {
+  case deskflow::cursors::MacroButton::Right:
+    button = kButtonRight;
+    break;
+  case deskflow::cursors::MacroButton::Middle:
+    button = kButtonMiddle;
+    break;
+  case deskflow::cursors::MacroButton::Left:
+    button = kButtonLeft;
+    break;
+  }
+  for (int i = 0; i < step.clicks; ++i) {
+    m_active->mouseDown(button);
+    m_active->mouseUp(button);
+  }
+  LOG_INFO(
+      "cursor macro step %d/%d: button %u x %d at %d,%d", m_cursorMacro.nextStep + 1,
+      static_cast<int>(m_cursorMacro.steps.size()), static_cast<unsigned>(button), step.clicks, x, y
+  );
+
+  ++m_cursorMacro.nextStep;
+  if (m_cursorMacro.nextStep >= m_cursorMacro.steps.size()) {
+    m_cursorMacro.returning = true;
+  }
+  startCursorMacroTimer(m_cursorMacro.delayMs);
+}
+
+void Server::finishCursorMacro()
+{
+  BaseClientProxy *origin = m_cursorMacro.origin;
+  if (origin == nullptr) {
+    clearCursorMacro();
+    return;
+  }
+
+  if (m_active != origin) {
+    if (m_active == m_cursorMacro.target) {
+      // Leaving the target: remember the last macro click for the "last place" mode.
+      m_active->setJumpCursorPos(m_x, m_y);
+    }
+    const int32_t originX = m_cursorMacro.originX;
+    const int32_t originY = m_cursorMacro.originY;
+    m_cursorMacroSwitching = true;
+    switchComputer(origin, originX, originY, false);
+    m_cursorMacroSwitching = false;
+    if (m_active != origin) {
+      LOG_WARN("cursor macro finished, but the cursor could not be returned");
+      clearCursorMacro();
+      return;
+    }
+    notifyCursorArrival(origin);
+  }
+
+  LOG_INFO("cursor macro finished; cursor returned to \"%s\"", getName(origin).c_str());
+  clearCursorMacro();
 }
 
 float Server::mapToFraction(const BaseClientProxy *client, Direction dir, int32_t x, int32_t y) const
@@ -1619,6 +1866,9 @@ void Server::handleSwitchWaitTimeout()
 
 void Server::handleClientDisconnected(BaseClientProxy *client)
 {
+  if (m_cursorMacro.active && (client == m_cursorMacro.origin || client == m_cursorMacro.target)) {
+    cancelCursorMacro("a computer disconnected during the macro");
+  }
   fileDragClientGone(client);
   // the client we agreed to swap roles with has restarted as the server: follow it
   if (m_roleSwapPending && getName(client) == m_roleSwapClient) {
@@ -2458,6 +2708,7 @@ uint32_t Server::fileDragLocalCapabilities() const
   caps |= deskflow::filedrag::kCapCursorSwitch;
   if (Settings::inputSwitchAvailable()) {
     caps |= deskflow::filedrag::kCapRoleSwap;
+    caps |= deskflow::filedrag::kCapCursorMacro;
   }
   if (Settings::cursorWarningsAvailable()) {
     caps |= deskflow::filedrag::kCapCursorLock;

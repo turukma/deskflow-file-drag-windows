@@ -23,6 +23,7 @@ public:
   //! Sends one of the core's file-transfer UI commands with a base64url argument
   void sendFileTransferCommand(const QString &command, const QString &args);
   void sendSwitchTo(const QString &computer);
+  void sendCursorMacro(const QString &encodedPayload);
   void requestActiveComputer();
   void requestCursorLock();
   void requestRoleSwap();

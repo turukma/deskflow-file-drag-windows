@@ -661,6 +661,16 @@ void CoreProcess::requestSwitchToComputer(const QString &computer)
   m_coreIpcClient->sendSwitchTo(computer);
 }
 
+void CoreProcess::runClickMacro(const QByteArray &json)
+{
+  if (m_coreIpcClient == nullptr) {
+    qWarning("can't run a click macro, not connected to the core");
+    return;
+  }
+  const auto encoded = json.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+  m_coreIpcClient->sendCursorMacro(QString::fromLatin1(encoded));
+}
+
 void CoreProcess::requestRoleSwap()
 {
   if (m_coreIpcClient == nullptr) {

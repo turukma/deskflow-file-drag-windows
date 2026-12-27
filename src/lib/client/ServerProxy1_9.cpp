@@ -88,6 +88,16 @@ void ServerProxy1_9::requestRoleSwap(const std::string &hosts)
   ProtocolUtil::writef(getStream(), kMsgDSwapRequest, &hosts);
 }
 
+void ServerProxy1_9::requestCursorMacro(const std::string &payload)
+{
+  if (!deskflow::filedrag::cursorMacroAvailable(m_localCaps, m_peerCaps)) {
+    LOG_WARN("can't run a click macro: the server does not support it");
+    return;
+  }
+  LOG_INFO("asking the server to run a click macro");
+  ProtocolUtil::writef(getStream(), kMsgDCursorMacro, &payload);
+}
+
 ServerProxy::ConnectionResult ServerProxy1_9::parseHandshakeMessage(const uint8_t *code)
 {
   if (parseMessage1_9(code)) {

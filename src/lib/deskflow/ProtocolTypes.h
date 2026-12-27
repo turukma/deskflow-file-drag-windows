@@ -1589,6 +1589,24 @@ extern const char *const kMsgDCursorBubble;
  */
 extern const char *const kMsgDCursorArrival;
 
+/**
+ * @brief A client asks the server to run a click macro on the other computer.
+ *
+ * **Message Code**: `"DSMC"`
+ * **Direction**: Client → Server
+ * **Format**: `"DSMC%s"`
+ * **Parameters**:
+ * - `$1`: Macro definition as compact UTF-8 JSON (string)
+ *
+ * The macro is validated by the server; it runs on the other computer relative
+ * to the current cursor position and returns the cursor to its saved place.
+ * Requires kCapCursorMacro. The server's GUI sends the same request directly to
+ * its local core, without this protocol message.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDCursorMacro;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

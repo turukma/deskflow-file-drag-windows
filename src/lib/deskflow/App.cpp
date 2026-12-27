@@ -178,6 +178,20 @@ void App::requestSwitchToComputer(const std::string &computer) const
   ));
 }
 
+void App::runCursorMacro(const std::string &encodedPayload) const
+{
+  const auto decoded = QByteArray::fromBase64(QByteArray::fromStdString(encodedPayload), QByteArray::Base64UrlEncoding);
+  if (decoded.isEmpty()) {
+    LOG_WARN("cursor macro request from the gui had an invalid payload");
+    return;
+  }
+  LOG_DEBUG("click macro requested from the gui");
+  getEvents()->addEvent(Event(
+      EventTypes::AppCursorMacroRequest, getEvents()->getSystemTarget(),
+      new deskflow::CursorMacroRequestInfo(decoded.toStdString())
+  ));
+}
+
 void App::requestRoleSwap()
 {
   LOG_DEBUG("role swap requested from the gui");

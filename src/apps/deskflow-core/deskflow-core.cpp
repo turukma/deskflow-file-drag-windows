@@ -131,6 +131,10 @@ int main(int argc, char **argv)
       Qt::DirectConnection
   );
   QObject::connect(
+      ipcServer, &deskflow::core::ipc::CoreIpcServer::cursorMacroRequested, coreApp,
+      [coreApp](const QString &payload) { coreApp->runCursorMacro(payload.toStdString()); }, Qt::DirectConnection
+  );
+  QObject::connect(
       ipcServer, &deskflow::core::ipc::CoreIpcServer::roleSwapRequested, coreApp, &App::requestRoleSwap,
       Qt::DirectConnection
   );

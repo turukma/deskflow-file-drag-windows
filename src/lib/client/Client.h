@@ -207,6 +207,8 @@ public:
 
   //! Ask the server to move the cursor to \p computer.
   void requestSwitchToComputer(const std::string &computer);
+  //! Ask the server to run a click macro on the other computer.
+  void runCursorMacro(const std::string &payload);
 
   //! Called by the server proxy when the server says which computer has the cursor.
   void activeComputerChanged(const std::string &active, const std::string &computers) const;

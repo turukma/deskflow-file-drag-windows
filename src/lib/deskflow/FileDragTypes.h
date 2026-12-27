@@ -57,6 +57,8 @@ enum Capability : uint32_t
   kCapCursorSwitch = 1u << 8,
   /// Can show the short cursor-arrival sparkle (DSAE) sent after a deliberate jump.
   kCapCursorArrival = 1u << 9,
+  /// Can accept a click-macro run request (DSMC) from the client GUI/core.
+  kCapCursorMacro = 1u << 10,
 };
 
 //! Bits that must be negotiated in addition to the original 1.9 capability bits
@@ -103,6 +105,12 @@ constexpr bool cursorSwitchAvailable(uint32_t localCaps, uint32_t peerCaps)
 constexpr bool cursorArrivalAvailable(uint32_t localCaps, uint32_t peerCaps)
 {
   return (localCaps & kCapCursorArrival) != 0 && (peerCaps & kCapCursorArrival) != 0;
+}
+
+//! True when both peers understand click-macro run requests (DSMC)
+constexpr bool cursorMacroAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapCursorMacro) != 0 && (peerCaps & kCapCursorMacro) != 0;
 }
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps

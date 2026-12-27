@@ -39,6 +39,18 @@ Settings::InputSwitchMode Settings::inputSwitchMode()
   }
 }
 
+Settings::CursorArrivalMode Settings::cursorArrivalMode()
+{
+  switch (value(InputSwitch::ArrivalMode).toInt()) {
+  case CursorArrivalLast:
+    return CursorArrivalLast;
+  case CursorArrivalCustom:
+    return CursorArrivalCustom;
+  default:
+    return CursorArrivalCenter;
+  }
+}
+
 bool Settings::inputSwitchAvailable()
 {
 #ifdef Q_OS_WIN
@@ -385,6 +397,15 @@ QVariant Settings::defaultValue(const QString &key)
 
   if (key == InputSwitch::Mode)
     return static_cast<int>(InputSwitchOff);
+
+  if (key == InputSwitch::ArrivalMode)
+    return static_cast<int>(CursorArrivalCenter);
+
+  if (key == InputSwitch::ArrivalXPercent || key == InputSwitch::ArrivalYPercent)
+    return 50;
+
+  if (key == InputSwitch::Macros)
+    return QString();
 
   if (key == Core::ProcessMode) {
 #ifdef Q_OS_WIN

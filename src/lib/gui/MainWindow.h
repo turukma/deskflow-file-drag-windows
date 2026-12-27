@@ -128,6 +128,8 @@ private:
   void setTrayIcon();
   void handleActiveComputerChanged(const QString &active, const QStringList &computers);
   void updateSwitchMenu();
+  void updateMacroMenu();
+  void openClickMacros();
   void setupActiveComputerBar();
   void setupInputSwitchBar();
   void updateInputSwitchBar();
@@ -243,6 +245,7 @@ private:
   QMenu *m_menuEdit = nullptr;
   QMenu *m_menuView = nullptr;
   QMenu *m_menuControl = nullptr;
+  QMenu *m_macroMenu = nullptr;
   QMenu *m_menuHelp = nullptr;
 
   // Window Actions

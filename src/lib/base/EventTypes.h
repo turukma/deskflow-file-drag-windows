@@ -163,6 +163,12 @@ enum class EventTypes : uint32_t
   */
   AppSwitchToComputerRequest,
 
+  /** Sent to the app's system target with a validated UTF-8 JSON click macro.
+      The data is a pointer to deskflow::CursorMacroRequestInfo. On the server it runs
+      locally; on a client it is forwarded to the server (protocol 1.9+ only).
+  */
+  AppCursorMacroRequest,
+
   /// Sent to the app's system target when the user's own mouse was pushed against an edge
   /// that leads to the server, asking for a role swap. No data.
   AppRoleSwapRequest,

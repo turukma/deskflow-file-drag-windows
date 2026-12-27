@@ -38,4 +38,17 @@ public:
   std::string m_computer;
 };
 
+//! Event data for EventTypes::AppCursorMacroRequest.
+class CursorMacroRequestInfo : public EventData
+{
+public:
+  explicit CursorMacroRequestInfo(std::string payload) : m_payload(std::move(payload))
+  {
+    // do nothing
+  }
+  ~CursorMacroRequestInfo() override = default;
+
+  std::string m_payload;
+};
+
 } // namespace deskflow

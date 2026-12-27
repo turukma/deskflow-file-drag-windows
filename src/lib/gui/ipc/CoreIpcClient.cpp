@@ -32,6 +32,11 @@ void CoreIpcClient::sendSwitchTo(const QString &computer)
   sendMessage(QStringLiteral("switchTo=%1").arg(computer));
 }
 
+void CoreIpcClient::sendCursorMacro(const QString &encodedPayload)
+{
+  sendMessage(QStringLiteral("runMacro=%1").arg(encodedPayload));
+}
+
 void CoreIpcClient::requestActiveComputer()
 {
   sendMessage(QStringLiteral("getActiveComputer"));

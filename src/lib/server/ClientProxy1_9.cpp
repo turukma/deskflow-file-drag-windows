@@ -281,5 +281,21 @@ bool ClientProxy1_9::parseMessage1_9(const uint8_t *code)
     return true;
   }
 
+  if (memcmp(code, kMsgDCursorMacro, 4) == 0) {
+    std::string payload;
+    if (!ProtocolUtil::readf(getStream(), kMsgDCursorMacro + 4, &payload)) {
+      return false;
+    }
+    if (!m_sentCaps || !deskflow::filedrag::cursorMacroAvailable(m_localCaps, m_peerCaps)) {
+      LOG_WARN("client \"%s\" sent a cursor macro without the required capability", getName().c_str());
+      return true;
+    }
+    LOG_INFO("client \"%s\" asked to run a cursor macro", getName().c_str());
+    if (auto *server = getServer(); server != nullptr) {
+      server->runCursorMacro(payload);
+    }
+    return true;
+  }
+
   return false;
 }

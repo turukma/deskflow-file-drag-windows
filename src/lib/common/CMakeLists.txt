@@ -13,6 +13,8 @@ add_library(common STATIC
   Action.cpp
   Action.h
   Coordinate.h
+  CursorMacro.cpp
+  CursorMacro.h
   Enums.h
   ExitCodes.h
   Hotkey.cpp

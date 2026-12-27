@@ -39,6 +39,7 @@ public:
 
 Q_SIGNALS:
   void switchToComputerRequested(const QString &computer);
+  void cursorMacroRequested(const QString &encodedPayload);
   void roleSwapRequested();
   void roleSwapOfferRequested();
 
