@@ -212,16 +212,31 @@ SettingsDialog::SettingsDialog(
   inputSwitchLayout->addWidget(m_arrivalControls);
   inputSwitchLayout->addWidget(arrivalFootHint);
   inputSwitchLayout->addSpacing(10);
-  m_cursorTrailCheck = new QCheckBox(QStringLiteral("Шлейф за курсором после перехода — 3 секунды"), inputSwitchTab);
+  m_cursorTrailCheck = new QCheckBox(QStringLiteral("Шлейф за курсором после перехода"), inputSwitchTab);
   m_cursorTrailCheck->setObjectName(QStringLiteral("checkCursorTrail"));
   m_cursorTrailCheck->setToolTip(QStringLiteral(
-      "Показывает цветной шлейф, который следует за курсором 3 секунды после прибытия по команде перехода. "
+      "Показывает цветной шлейф, который следует за курсором после прибытия на другой ПК. "
       "Настройка действует на том ПК, куда прибыл курсор."
   ));
   inputSwitchLayout->addWidget(m_cursorTrailCheck);
+  auto *cursorTrailDurationRow = new QHBoxLayout();
+  cursorTrailDurationRow->setContentsMargins(24, 0, 0, 0);
+  cursorTrailDurationRow->addWidget(new QLabel(QStringLiteral("Длительность шлейфа:"), inputSwitchTab));
+  m_cursorTrailSeconds = new QSpinBox(inputSwitchTab);
+  m_cursorTrailSeconds->setObjectName(QStringLiteral("spinCursorTrailSeconds"));
+  m_cursorTrailSeconds->setRange(1, 10);
+  m_cursorTrailSeconds->setSuffix(QStringLiteral(" сек"));
+  m_cursorTrailSeconds->setValue(3);
+  m_cursorTrailSeconds->setToolTip(
+      QStringLiteral("Сколько секунд после перехода шлейф следует за курсором. По умолчанию 3 секунды.")
+  );
+  cursorTrailDurationRow->addWidget(m_cursorTrailSeconds);
+  cursorTrailDurationRow->addStretch(1);
+  inputSwitchLayout->addLayout(cursorTrailDurationRow);
   auto *cursorTrailHint = new QLabel(
       QStringLiteral(
-          "Шлейф рисуется на том ПК, куда прибыл курсор. Здесь его можно включить отдельно для этого компьютера."
+          "Шлейф рисуется на том ПК, куда прибыл курсор. Здесь его можно включить отдельно для этого компьютера; "
+          "длительность — от 1 до 10 секунд."
       ),
       inputSwitchTab
   );
@@ -341,7 +356,11 @@ void SettingsDialog::initConnections()
   connect(ui->comboTlsKeyLength, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->comboLanguage, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(m_inputSwitchMode, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
-  connect(m_cursorTrailCheck, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(m_cursorTrailCheck, &QCheckBox::toggled, this, [this](bool checked) {
+    m_cursorTrailSeconds->setEnabled(checked && m_cursorTrailCheck->isEnabled());
+    setButtonBoxEnabledButtons();
+  });
+  connect(m_cursorTrailSeconds, &QSpinBox::valueChanged, this, [this](int) { setButtonBoxEnabledButtons(); });
   connect(m_arrivalTarget, &QComboBox::currentIndexChanged, this, [this](int) {
     if (m_updatingArrival) {
       return;
@@ -494,6 +513,7 @@ void SettingsDialog::accept()
   Settings::setValue(Settings::Core::ComputerExitCommand, ui->lineCommandExit->text());
   Settings::setValue(Settings::InputSwitch::Mode, m_inputSwitchMode->currentData().toInt());
   Settings::setValue(Settings::InputSwitch::CursorTrail, m_cursorTrailCheck->isChecked());
+  Settings::setValue(Settings::InputSwitch::CursorTrailSeconds, m_cursorTrailSeconds->value());
   storeArrivalPoint();
   Settings::setValue(Settings::InputSwitch::ArrivalPoints, arrivalPointsToSettings(m_arrivalPoints));
 
@@ -526,6 +546,7 @@ void SettingsDialog::loadFromConfig()
   ui->lineCommandExit->setText(Settings::value(Settings::Core::ComputerExitCommand).toString());
   m_inputSwitchMode->setCurrentIndex(m_inputSwitchMode->findData(static_cast<int>(Settings::inputSwitchMode())));
   m_cursorTrailCheck->setChecked(Settings::value(Settings::InputSwitch::CursorTrail).toBool());
+  m_cursorTrailSeconds->setValue(Settings::value(Settings::InputSwitch::CursorTrailSeconds).toInt());
   loadArrivalTargets();
 
   const auto processMode = Settings::value(Settings::Core::ProcessMode).value<Settings::ProcessMode>();
@@ -799,6 +820,7 @@ void SettingsDialog::updateControls()
   const bool arrivalEnabled = writable && !serviceChecked && deskflow::platform::isWindows();
   m_arrivalControls->setEnabled(arrivalEnabled);
   m_cursorTrailCheck->setEnabled(arrivalEnabled);
+  m_cursorTrailSeconds->setEnabled(arrivalEnabled && m_cursorTrailCheck->isChecked());
 
   // Portable mode only ever applies to Windows.
   // Daemon options should only be available on Windows when *not* in portable mode.
@@ -861,6 +883,8 @@ bool SettingsDialog::isModified() const
   modified = modified || (m_inputSwitchMode->currentData().toInt() != static_cast<int>(Settings::inputSwitchMode()));
   modified =
       modified || (m_cursorTrailCheck->isChecked() != Settings::value(Settings::InputSwitch::CursorTrail).toBool());
+  modified =
+      modified || (m_cursorTrailSeconds->value() != Settings::value(Settings::InputSwitch::CursorTrailSeconds).toInt());
   if (!m_arrivalTargetName.isEmpty()) {
     auto points = m_arrivalPoints;
     points.insert(m_arrivalTargetName, arrivalPointFromUi());
@@ -909,6 +933,7 @@ bool SettingsDialog::isDefault() const
       (ui->comboLanguage->currentText() == "English") &&
       (m_inputSwitchMode->currentData().toInt() == static_cast<int>(Settings::InputSwitchOff)) &&
       (m_cursorTrailCheck->isChecked() == Settings::defaultValue(Settings::InputSwitch::CursorTrail).toBool()) &&
+      (m_cursorTrailSeconds->value() == Settings::defaultValue(Settings::InputSwitch::CursorTrailSeconds).toInt()) &&
       arrivalIsDefault
   );
 }
@@ -955,6 +980,7 @@ void SettingsDialog::resetToDefault()
   ui->comboInterface->setCurrentIndex(0);
   m_inputSwitchMode->setCurrentIndex(m_inputSwitchMode->findData(static_cast<int>(Settings::InputSwitchOff)));
   m_cursorTrailCheck->setChecked(Settings::defaultValue(Settings::InputSwitch::CursorTrail).toBool());
+  m_cursorTrailSeconds->setValue(Settings::defaultValue(Settings::InputSwitch::CursorTrailSeconds).toInt());
   if (!m_arrivalDefaults.isEmpty()) {
     m_arrivalPoints = m_arrivalDefaults;
     m_updatingArrival = true;

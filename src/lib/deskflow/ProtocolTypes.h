@@ -1584,8 +1584,8 @@ extern const char *const kMsgDCursorBubble;
  *
  * Sent only to the computer that received the cursor, both after an explicit
  * "switch to computer" request and after the normal mouse crossed a screen
- * edge. Its GUI can play the arrival effect (the three-second cursor trail
- * and burst) when enabled. Requires kCapCursorArrival.
+ * edge. Its GUI can play the configurable cursor trail when enabled.
+ * Requires kCapCursorArrival.
  *
  * @since Protocol version 1.9
  */

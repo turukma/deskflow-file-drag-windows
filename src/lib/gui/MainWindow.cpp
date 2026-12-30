@@ -1413,7 +1413,8 @@ void MainWindow::showCursorLockBubble()
 void MainWindow::showCursorArrivalEffect()
 {
   if (m_cursorArrivalEffect != nullptr && Settings::value(Settings::InputSwitch::CursorTrail).toBool()) {
-    m_cursorArrivalEffect->popAtCursor();
+    const int seconds = qBound(1, Settings::value(Settings::InputSwitch::CursorTrailSeconds).toInt(), 10);
+    m_cursorArrivalEffect->popAtCursor(seconds * 1000);
   }
 }
 

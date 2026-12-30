@@ -16,14 +16,14 @@ class QPainter;
 class QTimer;
 class QColor;
 
-//! Three-second trail that starts at the entry point and follows the cursor after a computer switch.
+//! Configurable trail that starts at the entry point and follows the cursor after a computer switch.
 class CursorArrivalEffect : public QWidget
 {
 public:
   explicit CursorArrivalEffect();
 
-  //! Start a fresh random-looking effect around the current pointer position.
-  void popAtCursor();
+  //! Start a fresh trail at the current pointer position for \a durationMs milliseconds.
+  void popAtCursor(int durationMs = 3000);
 
   // Visible for the generation unit test.
   quint64 currentSeed() const
@@ -73,6 +73,7 @@ private:
 
   QTimer *m_timer = nullptr;
   QElapsedTimer m_clock;
+  qint64 m_durationMs = 3000;
   QPointF m_center;
   QPointF m_origin;
   QPointF m_cursor;

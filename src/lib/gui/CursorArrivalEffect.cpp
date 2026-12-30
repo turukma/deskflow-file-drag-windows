@@ -22,10 +22,6 @@
 
 namespace {
 
-constexpr qint64 kDurationMs = 3000;
-// The whole way from the screen edge where the cursor entered stays visible
-// for the complete three-second effect.
-constexpr qint64 kTrailTailMs = kDurationMs;
 constexpr qreal kPi = 3.14159265358979323846;
 constexpr qreal kGoldenAngle = 137.50776405003785;
 
@@ -114,7 +110,7 @@ CursorArrivalEffect::CursorArrivalEffect()
   m_timer->setInterval(16);
   connect(m_timer, &QTimer::timeout, this, [this] {
     const qint64 now = m_clock.elapsed();
-    if (now >= kDurationMs) {
+    if (now >= m_durationMs) {
       m_timer->stop();
       hide();
       m_trail.clear();
@@ -180,7 +176,7 @@ void CursorArrivalEffect::prepareGeneration()
 void CursorArrivalEffect::updatePointerTrail(qint64 now)
 {
   m_cursor = QPointF(QCursor::pos()) - m_origin;
-  while (!m_trail.isEmpty() && now - m_trail.first().timeMs > kTrailTailMs) {
+  while (!m_trail.isEmpty() && now - m_trail.first().timeMs > m_durationMs) {
     m_trail.removeFirst();
   }
   if (m_trail.isEmpty()) {
@@ -191,8 +187,8 @@ void CursorArrivalEffect::updatePointerTrail(qint64 now)
   const QPointF delta = m_cursor - m_trail.last().position;
   if (delta.x() * delta.x() + delta.y() * delta.y() >= 0.25) {
     m_trail.append(TrailPoint{m_cursor, now});
-    if (m_trail.size() > 512) {
-      m_trail.remove(0, m_trail.size() - 512);
+    if (m_trail.size() > 2048) {
+      m_trail.remove(0, m_trail.size() - 2048);
     }
   }
 }
@@ -206,7 +202,7 @@ QRectF CursorArrivalEffect::currentPaintBounds(qint64 now) const
   qreal right = left;
   qreal bottom = top;
   for (const auto &point : m_trail) {
-    if (now - point.timeMs > kTrailTailMs) {
+    if (now - point.timeMs > m_durationMs) {
       continue;
     }
     left = std::min(left, point.position.x());
@@ -220,7 +216,7 @@ QRectF CursorArrivalEffect::currentPaintBounds(qint64 now) const
 
 void CursorArrivalEffect::paintTrail(QPainter &painter, qint64 now) const
 {
-  const qreal endFade = smooth(static_cast<qreal>(kDurationMs - now) / 480.0);
+  const qreal endFade = smooth(static_cast<qreal>(m_durationMs - now) / 480.0);
   if (endFade <= 0.0) {
     return;
   }
@@ -231,7 +227,7 @@ void CursorArrivalEffect::paintTrail(QPainter &painter, qint64 now) const
   for (int i = 1; i < count; ++i) {
     const auto &older = m_trail.at(i - 1);
     const auto &newer = m_trail.at(i);
-    const qreal age = clampUnit(static_cast<qreal>(now - newer.timeMs) / kTrailTailMs);
+    const qreal age = clampUnit(static_cast<qreal>(now - newer.timeMs) / m_durationMs);
     if (age >= 1.0) {
       continue;
     }
@@ -284,9 +280,10 @@ void CursorArrivalEffect::paintTrail(QPainter &painter, qint64 now) const
   painter.restore();
 }
 
-void CursorArrivalEffect::popAtCursor()
+void CursorArrivalEffect::popAtCursor(int durationMs)
 {
   prepareGeneration();
+  m_durationMs = std::max<qint64>(1, durationMs);
 
   QRect desktop;
   for (const QScreen *screen : QGuiApplication::screens()) {

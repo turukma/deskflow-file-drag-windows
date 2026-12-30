@@ -107,6 +107,7 @@ private:
   bool m_updatingArrival = false;
   QComboBox *m_inputSwitchMode = nullptr;
   QCheckBox *m_cursorTrailCheck = nullptr;
+  QSpinBox *m_cursorTrailSeconds = nullptr;
   QWidget *m_arrivalControls = nullptr;
   QLabel *m_arrivalUnavailable = nullptr;
   QComboBox *m_arrivalTarget = nullptr;

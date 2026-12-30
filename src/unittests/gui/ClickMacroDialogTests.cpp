@@ -179,9 +179,14 @@ void ClickMacroDialogTests::arrivalSettingsShowsRealMonitors()
   auto *target = dialog.findChild<QComboBox *>(QStringLiteral("comboCursorArrivalTarget"));
   auto *monitor = dialog.findChild<QComboBox *>(QStringLiteral("comboCursorArrivalMonitor"));
   auto *trail = dialog.findChild<QCheckBox *>(QStringLiteral("checkCursorTrail"));
+  auto *trailSeconds = dialog.findChild<QSpinBox *>(QStringLiteral("spinCursorTrailSeconds"));
   QVERIFY(target != nullptr);
   QVERIFY(monitor != nullptr);
   QVERIFY(trail != nullptr);
+  QVERIFY(trailSeconds != nullptr);
+  QCOMPARE(trailSeconds->minimum(), 1);
+  QCOMPARE(trailSeconds->maximum(), 10);
+  QCOMPARE(trailSeconds->suffix(), QStringLiteral(" сек"));
   QCOMPARE(target->currentData().toString(), QStringLiteral("MSI"));
   QVERIFY(target->currentText().contains(QStringLiteral("другой ПК")));
   QCOMPARE(monitor->count(), 2);
@@ -192,7 +197,6 @@ void ClickMacroDialogTests::arrivalSettingsShowsRealMonitors()
   target->setCurrentIndex(target->findData(QStringLiteral("DESKTOP-ASUS")));
   QCOMPARE(monitor->count(), 2);
   QVERIFY(monitor->itemText(0).contains(QStringLiteral("1920×1080")));
-  QVERIFY(trail->text().contains(QStringLiteral("3 секунды")));
 }
 
 void ClickMacroDialogTests::duplicateGetsUniqueName()
