@@ -16,6 +16,7 @@
 #include <QUrl>
 
 #include "VersionChecker.h"
+#include "common/MonitorLayout.h"
 #include "config/ServerConfig.h"
 #include "gui/core/CoreProcess.h"
 #include "gui/core/NetworkMonitor.h"
@@ -127,6 +128,7 @@ private:
   void applyConfig();
   void setTrayIcon();
   void handleActiveComputerChanged(const QString &active, const QStringList &computers);
+  void handleMonitorLayouts(const QString &json);
   void updateSwitchMenu();
   void updateMacroMenu();
   void openClickMacros();
@@ -217,6 +219,7 @@ private:
   QMenu *m_trayMenu = nullptr;
   QString m_activeComputer;
   QStringList m_computers; // "name|platform"
+  QList<deskflow::cursors::ComputerMonitors> m_monitorLayouts;
   QList<QAction *> m_switchActions;
   QTimer *m_roleSwapTimer = nullptr;
   QTimer *m_autoPauseTimer = nullptr;

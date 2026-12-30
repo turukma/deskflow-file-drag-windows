@@ -96,6 +96,10 @@ public:
     inline static const auto ArrivalYPercent = QStringLiteral("inputSwitch/arrivalYPercent");
     //! Click macros, stored as CursorMacro JSON.
     inline static const auto Macros = QStringLiteral("inputSwitch/macros");
+    //! Per-target-computer monitor and arrival point, stored as MonitorLayout JSON.
+    inline static const auto ArrivalPoints = QStringLiteral("inputSwitch/arrivalPoints");
+    //! Draw the 3-second cursor trail on the PC where a deliberate arrival happens.
+    inline static const auto CursorTrail = QStringLiteral("inputSwitch/cursorTrail");
   };
   struct Log
   {
@@ -352,6 +356,8 @@ private:
     , InputSwitch::ArrivalXPercent
     , InputSwitch::ArrivalYPercent
     , InputSwitch::Macros
+    , InputSwitch::ArrivalPoints
+    , InputSwitch::CursorTrail
     , Security::Certificate
     , Security::CheckPeers
     , Security::KeySize

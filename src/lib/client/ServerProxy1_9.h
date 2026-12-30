@@ -48,6 +48,8 @@ private:
 
   //! Read a DSWI message and pass it on to the client.
   void swapInfo(bool supported);
+  //! Announce this computer's physical monitor rectangles to the server.
+  void sendMonitorLayout();
 
   //! Handle the messages added in 1.9; returns false if \p code isn't one of them.
   bool parseMessage1_9(const uint8_t *code);
@@ -56,4 +58,5 @@ private:
   uint32_t m_localCaps = deskflow::filedrag::kCapNone;
   bool m_sentCaps = false;
   bool m_sentPlatform = false;
+  bool m_sentMonitors = false;
 };

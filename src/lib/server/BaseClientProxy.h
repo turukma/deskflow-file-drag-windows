@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "common/MonitorLayout.h"
 #include "deskflow/FileDragTypes.h"
 #include "deskflow/IClient.h"
 
@@ -114,6 +115,13 @@ public:
   bool getClipboard(ClipboardID id, IClipboard *) const override = 0;
   void getShape(int32_t &x, int32_t &y, int32_t &width, int32_t &height) const override = 0;
   void getCursorPos(int32_t &x, int32_t &y) const override = 0;
+  QList<deskflow::cursors::MonitorInfo> getMonitors() const override
+  {
+    return {};
+  }
+  virtual void serverMonitorLayoutsChanged(const std::string &)
+  {
+  }
 
   // IClient overrides
   void enter(int32_t xAbs, int32_t yAbs, uint32_t seqNum, KeyModifierMask mask, bool forScreensaver) override = 0;

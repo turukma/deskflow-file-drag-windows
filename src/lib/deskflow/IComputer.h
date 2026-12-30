@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "common/MonitorLayout.h"
 #include "deskflow/ClipboardTypes.h"
 
 class IClipboard;
@@ -55,6 +56,13 @@ public:
   Return the current position of the cursor in \c x and \c y.
   */
   virtual void getCursorPos(int32_t &x, int32_t &y) const = 0;
+
+  //! Physical displays in the same virtual-screen coordinates as getShape().
+  //! Platforms without display enumeration keep the empty default.
+  virtual QList<deskflow::cursors::MonitorInfo> getMonitors() const
+  {
+    return {};
+  }
 
   //@}
 };

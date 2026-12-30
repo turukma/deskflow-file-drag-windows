@@ -7,6 +7,7 @@
 #pragma once
 
 #include "common/CursorMacro.h"
+#include "common/MonitorLayout.h"
 
 #include <QDialog>
 #include <QList>
@@ -15,6 +16,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QComboBox;
 class QSpinBox;
 class QTableWidget;
 class QWidget;
@@ -26,7 +28,8 @@ class ClickMacroDialog : public QDialog
 
 public:
   explicit ClickMacroDialog(
-      QWidget *parent = nullptr, QList<deskflow::cursors::Macro> macros = {}, bool canRunNow = false
+      QWidget *parent = nullptr, QList<deskflow::cursors::Macro> macros = {}, bool canRunNow = false,
+      QList<deskflow::cursors::ComputerMonitors> monitorLayouts = {}, QString localComputerName = {}
   );
 
   QList<deskflow::cursors::Macro> macros() const
@@ -56,17 +59,23 @@ private:
   void moveStep(int direction);
   void reloadSteps(int selectRow = -1);
   void updateEditorState();
+  void fillStepMonitorCombo(QComboBox *combo, const QString &target, const QString &selectedMonitor) const;
+  void normalizeStepMonitors(deskflow::cursors::Macro &macro) const;
+  QString defaultTargetComputer() const;
 
   QList<deskflow::cursors::Macro> m_macros;
   int m_current = -1;
   int m_runAfterSave = -1;
   bool m_updating = false;
   bool m_canRunNow = false;
+  QList<deskflow::cursors::ComputerMonitors> m_monitorLayouts;
+  QString m_localComputerName;
 
   QListWidget *m_list = nullptr;
   QWidget *m_editor = nullptr;
   QLabel *m_emptyHint = nullptr;
   QLineEdit *m_nameEdit = nullptr;
+  QComboBox *m_targetCombo = nullptr;
   QSpinBox *m_delaySpin = nullptr;
   QTableWidget *m_steps = nullptr;
   QPushButton *m_runButton = nullptr;

@@ -481,6 +481,50 @@ void MSWindowsComputer::getShape(int32_t &x, int32_t &y, int32_t &w, int32_t &h)
   h = m_h;
 }
 
+QList<deskflow::cursors::MonitorInfo> MSWindowsComputer::getMonitors() const
+{
+  using namespace deskflow::cursors;
+
+  QList<MonitorInfo> monitors;
+  EnumDisplayMonitors(
+      nullptr, nullptr,
+      [](HMONITOR handle, HDC, LPRECT, LPARAM data) -> BOOL {
+        auto *list = reinterpret_cast<QList<MonitorInfo> *>(data);
+        MONITORINFOEXW info{};
+        info.cbSize = sizeof(info);
+        if (!GetMonitorInfoW(handle, reinterpret_cast<LPMONITORINFO>(&info))) {
+          return TRUE;
+        }
+        MonitorInfo monitor;
+        monitor.id = QString::fromWCharArray(info.szDevice);
+        monitor.bounds = QRect(
+            info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right - info.rcMonitor.left,
+            info.rcMonitor.bottom - info.rcMonitor.top
+        );
+        monitor.primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+        if (!monitor.id.isEmpty() && monitor.bounds.width() > 0 && monitor.bounds.height() > 0) {
+          list->append(monitor);
+        }
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&monitors)
+  );
+
+  if (monitors.isEmpty()) {
+    int32_t x;
+    int32_t y;
+    int32_t width;
+    int32_t height;
+    getShape(x, y, width, height);
+    MonitorInfo fallback;
+    fallback.id = QStringLiteral("virtual");
+    fallback.bounds = QRect(x, y, width, height);
+    fallback.primary = true;
+    monitors.append(fallback);
+  }
+  return sortedMonitors(monitors);
+}
+
 void MSWindowsComputer::getCursorPos(int32_t &x, int32_t &y) const
 {
   m_desks->getCursorPos(x, y);

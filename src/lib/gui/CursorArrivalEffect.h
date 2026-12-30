@@ -8,6 +8,7 @@
 
 #include <QElapsedTimer>
 #include <QPointF>
+#include <QRectF>
 #include <QVector>
 #include <QWidget>
 
@@ -15,7 +16,7 @@ class QPainter;
 class QTimer;
 class QColor;
 
-//! Short procedural sparkle shown where a deliberate cursor jump arrives.
+//! Procedural arrival sparkle and a three-second trail that follows the cursor.
 class CursorArrivalEffect : public QWidget
 {
 public:
@@ -48,6 +49,11 @@ private:
     qreal spin = 0.0;
     int shape = 0;
   };
+  struct TrailPoint
+  {
+    QPointF position;
+    qint64 timeMs = 0;
+  };
 
   void prepareGeneration();
   quint64 random64();
@@ -61,10 +67,17 @@ private:
       QPainter &painter, const QPointF &center, qreal outer, qreal rotation, int shape, const QColor &color
   ) const;
   void paintCenterStar(QPainter &painter, qreal grow, qreal rotation, qreal outerScale) const;
+  void updatePointerTrail(qint64 now);
+  void paintTrail(QPainter &painter, qint64 now) const;
+  QRectF currentPaintBounds(qint64 now) const;
 
   QTimer *m_timer = nullptr;
   QElapsedTimer m_clock;
   QPointF m_center;
+  QPointF m_origin;
+  QPointF m_cursor;
+  QVector<TrailPoint> m_trail;
+  QRectF m_lastPaintBounds;
   QVector<Spark> m_sparks;
   quint64 m_seed = 0;
   quint64 m_rngState = 0;

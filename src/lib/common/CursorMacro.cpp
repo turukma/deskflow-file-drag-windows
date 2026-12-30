@@ -56,6 +56,7 @@ QJsonObject macroToJson(const Macro &macro)
   for (const auto &step : macro.steps) {
     steps.append(
         QJsonObject{
+            {QStringLiteral("monitor"), step.monitorId},
             {QStringLiteral("x"), step.xPercent},
             {QStringLiteral("y"), step.yPercent},
             {QStringLiteral("button"), macroButtonToString(step.button)},
@@ -65,6 +66,7 @@ QJsonObject macroToJson(const Macro &macro)
   }
   return QJsonObject{
       {QStringLiteral("name"), macro.name},
+      {QStringLiteral("target"), macro.targetComputer},
       {QStringLiteral("delayMs"), macro.delayMs},
       {QStringLiteral("steps"), steps},
   };
@@ -79,6 +81,10 @@ std::optional<Macro> macroFromJson(const QJsonObject &object, QString *error)
   }
   if (macro.name.size() > kMaxNameLength) {
     return invalid(error, QStringLiteral("macro name is too long"));
+  }
+  macro.targetComputer = object.value(QStringLiteral("target")).toString().trimmed();
+  if (macro.targetComputer.size() > 256) {
+    return invalid(error, QStringLiteral("macro target computer name is too long"));
   }
 
   macro.delayMs = object.value(QStringLiteral("delayMs")).toInt(-1);
@@ -104,6 +110,10 @@ std::optional<Macro> macroFromJson(const QJsonObject &object, QString *error)
     }
     const auto stepObject = stepValue.toObject();
     MacroStep step;
+    step.monitorId = stepObject.value(QStringLiteral("monitor")).toString();
+    if (step.monitorId.size() > 256) {
+      return invalid(error, QStringLiteral("macro monitor id is too long"));
+    }
     step.xPercent = stepObject.value(QStringLiteral("x")).toInt(-1);
     step.yPercent = stepObject.value(QStringLiteral("y")).toInt(-1);
     if (step.xPercent < 0 || step.xPercent > 100 || step.yPercent < 0 || step.yPercent > 100) {
@@ -140,7 +150,8 @@ std::optional<Macro> macroFromPayload(const QByteArray &payload, QString *error)
     return invalid(error, QStringLiteral("macro payload is not an object"));
   }
   const auto object = document.object();
-  if (object.value(QStringLiteral("version")).toInt(0) != kMacroFormatVersion) {
+  const int version = object.value(QStringLiteral("version")).toInt(0);
+  if (version != 1 && version != kMacroFormatVersion) {
     return invalid(error, QStringLiteral("unsupported macro format"));
   }
   return macroFromJson(object, error);
@@ -175,7 +186,8 @@ QList<Macro> macrosFromSettings(const QString &json)
   }
 
   const auto object = document.object();
-  if (object.value(QStringLiteral("version")).toInt(0) != kMacroFormatVersion) {
+  const int version = object.value(QStringLiteral("version")).toInt(0);
+  if (version != 1 && version != kMacroFormatVersion) {
     qWarning("cursor macros: ignoring unknown settings format");
     return {};
   }

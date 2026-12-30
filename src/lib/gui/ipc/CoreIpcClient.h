@@ -25,6 +25,7 @@ public:
   void sendSwitchTo(const QString &computer);
   void sendCursorMacro(const QString &encodedPayload);
   void requestActiveComputer();
+  void requestMonitorLayouts();
   void requestCursorLock();
   void requestRoleSwap();
   void offerRoleSwap();

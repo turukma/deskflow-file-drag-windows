@@ -25,6 +25,8 @@ enum class MacroButton
 
 struct MacroStep
 {
+  //! MonitorInfo::id on targetComputer; empty keeps the old whole-screen percentages.
+  QString monitorId;
   int xPercent = 50;
   int yPercent = 50;
   MacroButton button = MacroButton::Left;
@@ -34,11 +36,13 @@ struct MacroStep
 struct Macro
 {
   QString name;
+  //! Target computer name. Empty keeps the old "the other connected PC" behavior.
+  QString targetComputer;
   int delayMs = 300;
   QList<MacroStep> steps;
 };
 
-inline constexpr int kMacroFormatVersion = 1;
+inline constexpr int kMacroFormatVersion = 2;
 inline constexpr int kMaxMacroCount = 50;
 inline constexpr int kMaxMacroSteps = 20;
 inline constexpr int kMaxClicksPerStep = 5;

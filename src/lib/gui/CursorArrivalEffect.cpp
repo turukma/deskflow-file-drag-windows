@@ -23,7 +23,9 @@
 namespace {
 
 constexpr int kEffectSize = 470;
-constexpr int kDurationMs = 2400;
+constexpr qint64 kDurationMs = 3000;
+constexpr qint64 kSparkleDurationMs = 2400;
+constexpr qint64 kTrailTailMs = 900;
 constexpr qreal kPi = 3.14159265358979323846;
 constexpr qreal kGoldenAngle = 137.50776405003785;
 
@@ -106,17 +108,26 @@ CursorArrivalEffect::CursorArrivalEffect()
   setAttribute(Qt::WA_ShowWithoutActivating);
   setAttribute(Qt::WA_TransparentForMouseEvents);
   setFocusPolicy(Qt::NoFocus);
-  setFixedSize(kEffectSize, kEffectSize);
 
   m_timer = new QTimer(this);
   m_timer->setTimerType(Qt::PreciseTimer);
   m_timer->setInterval(16);
   connect(m_timer, &QTimer::timeout, this, [this] {
-    if (m_clock.elapsed() >= kDurationMs) {
+    const qint64 now = m_clock.elapsed();
+    if (now >= kDurationMs) {
       m_timer->stop();
       hide();
+      m_trail.clear();
+      m_lastPaintBounds = QRectF();
+      return;
     }
-    update();
+    updatePointerTrail(now);
+    const QRectF bounds = currentPaintBounds(now);
+    const QRectF dirty = bounds.united(m_lastPaintBounds).adjusted(-4.0, -4.0, 4.0, 4.0).intersected(QRectF(rect()));
+    m_lastPaintBounds = bounds;
+    if (!dirty.isEmpty()) {
+      update(dirty.toAlignedRect());
+    }
   });
 }
 
@@ -166,27 +177,135 @@ void CursorArrivalEffect::prepareGeneration()
   }
 }
 
+void CursorArrivalEffect::updatePointerTrail(qint64 now)
+{
+  m_cursor = QPointF(QCursor::pos()) - m_origin;
+  while (!m_trail.isEmpty() && now - m_trail.first().timeMs > kTrailTailMs) {
+    m_trail.removeFirst();
+  }
+  if (m_trail.isEmpty()) {
+    m_trail.append(TrailPoint{m_cursor, now});
+    return;
+  }
+
+  const QPointF delta = m_cursor - m_trail.last().position;
+  if (delta.x() * delta.x() + delta.y() * delta.y() >= 0.25) {
+    m_trail.append(TrailPoint{m_cursor, now});
+    if (m_trail.size() > 512) {
+      m_trail.remove(0, m_trail.size() - 512);
+    }
+  }
+}
+
+QRectF CursorArrivalEffect::currentPaintBounds(qint64 now) const
+{
+  QRectF bounds;
+  if (now < kSparkleDurationMs) {
+    const qreal half = kEffectSize / 2.0;
+    bounds |= QRectF(m_center.x() - half, m_center.y() - half, kEffectSize, kEffectSize);
+  }
+
+  qreal left = m_cursor.x();
+  qreal top = m_cursor.y();
+  qreal right = left;
+  qreal bottom = top;
+  for (const auto &point : m_trail) {
+    if (now - point.timeMs > kTrailTailMs) {
+      continue;
+    }
+    left = std::min(left, point.position.x());
+    top = std::min(top, point.position.y());
+    right = std::max(right, point.position.x());
+    bottom = std::max(bottom, point.position.y());
+  }
+  bounds |= QRectF(left - 48.0, top - 48.0, right - left + 96.0, bottom - top + 96.0);
+  return bounds.intersected(QRectF(rect()));
+}
+
+void CursorArrivalEffect::paintTrail(QPainter &painter, qint64 now) const
+{
+  const qreal endFade = smooth(static_cast<qreal>(kDurationMs - now) / 480.0);
+  if (endFade <= 0.0) {
+    return;
+  }
+
+  painter.save();
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  const int count = m_trail.size();
+  for (int i = 1; i < count; ++i) {
+    const auto &older = m_trail.at(i - 1);
+    const auto &newer = m_trail.at(i);
+    const qreal age = clampUnit(static_cast<qreal>(now - newer.timeMs) / kTrailTailMs);
+    if (age >= 1.0) {
+      continue;
+    }
+    const qreal weight = std::pow(1.0 - age, 1.55) * endFade;
+    const qreal along = static_cast<qreal>(i) / std::max(1, count - 1);
+    const qreal hue = std::fmod(m_hueA + (m_hueB - m_hueA) * along + 12.0 * std::sin(now * 0.003 + i * 0.4), 360.0);
+
+    // A soft dark contour keeps the bright ribbon readable on light wallpapers.
+    painter.setPen(
+        QPen(hsl(hue, 0.72, 0.17, 0.25 * weight), 2.0 + 30.0 * weight, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)
+    );
+    painter.drawLine(older.position, newer.position);
+    painter.setPen(
+        QPen(hsl(hue, 0.92, 0.62, 0.15 * weight), 2.0 + 27.0 * weight, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)
+    );
+    painter.drawLine(older.position, newer.position);
+    painter.setPen(
+        QPen(hsl(hue + 16.0, 0.92, 0.72, 0.74 * weight), 1.0 + 6.0 * weight, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)
+    );
+    painter.drawLine(older.position, newer.position);
+    painter.setPen(
+        QPen(hsl(hue + 35.0, 0.72, 0.92, 0.94 * weight), 0.8 + 1.6 * weight, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)
+    );
+    painter.drawLine(older.position, newer.position);
+
+    if (i % 3 == 0) {
+      const qreal alpha = std::pow(1.0 - age, 2.0) * endFade;
+      if (alpha > 0.03) {
+        const qreal size = (2.3 + 4.2 * (i % 5) / 4.0) * (0.5 + 0.5 * weight);
+        paintSpark(
+            painter, newer.position, size, i * 1.7 + now * 0.0025, i % 3, hsl(hue + 40.0, 0.85, 0.77, 0.85 * alpha)
+        );
+      }
+    }
+  }
+
+  const qreal pulse = 0.5 + 0.5 * std::sin(now * 0.008 + m_rotation);
+  const qreal haloRadius = 28.0 + 7.0 * pulse;
+  QRadialGradient halo(m_cursor, haloRadius * 1.9);
+  halo.setColorAt(0.0, hsl(m_hueC, 0.82, 0.78, 0.36 * endFade));
+  halo.setColorAt(0.35, hsl(m_hueB, 0.9, 0.64, 0.15 * endFade));
+  halo.setColorAt(1.0, hsl(m_hueB, 0.9, 0.6, 0.0));
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(halo);
+  painter.drawEllipse(m_cursor, haloRadius * 1.9, haloRadius * 1.9);
+  painter.setBrush(Qt::NoBrush);
+  painter.setPen(QPen(hsl(m_hueC, 0.9, 0.78, 0.32 * endFade), 1.4));
+  painter.drawEllipse(m_cursor, haloRadius, haloRadius);
+  paintSpark(painter, m_cursor, 5.5 + 1.8 * pulse, now * 0.002 + m_rotation, 0, hsl(m_hueC, 0.86, 0.8, 0.9 * endFade));
+  painter.restore();
+}
+
 void CursorArrivalEffect::popAtCursor()
 {
   prepareGeneration();
 
-  const QPoint cursor = QCursor::pos();
-  QScreen *screen = QGuiApplication::screenAt(cursor);
-  if (screen == nullptr) {
-    screen = QGuiApplication::primaryScreen();
+  QRect desktop;
+  for (const QScreen *screen : QGuiApplication::screens()) {
+    desktop = desktop.united(screen->geometry());
   }
-  if (screen == nullptr) {
+  if (desktop.isEmpty()) {
     return;
   }
 
-  const QRect available = screen->availableGeometry();
-  const int maxX = std::max(available.left(), available.right() - kEffectSize + 1);
-  const int maxY = std::max(available.top(), available.bottom() - kEffectSize + 1);
-  const int x = qBound(available.left(), cursor.x() - kEffectSize / 2, maxX);
-  const int y = qBound(available.top(), cursor.y() - kEffectSize / 2, maxY);
-  m_center = QPointF(cursor.x() - x, cursor.y() - y);
-
-  move(x, y);
+  setGeometry(desktop);
+  m_origin = QPointF(desktop.topLeft());
+  m_center = QPointF(QCursor::pos()) - m_origin;
+  m_cursor = m_center;
+  m_trail = {TrailPoint{m_center, 0}};
+  m_lastPaintBounds = QRectF();
   m_clock.start();
   m_timer->start();
   show();
@@ -399,27 +518,32 @@ void CursorArrivalEffect::paintEvent(QPaintEvent *event)
     return;
   }
 
-  const qreal progress = clampUnit(static_cast<qreal>(m_clock.elapsed()) / kDurationMs);
+  const qint64 now = m_clock.elapsed();
+  const qreal progress = clampUnit(static_cast<qreal>(now) / kSparkleDurationMs);
   const qreal grow = easeOutCubic(progress / 0.62);
   const qreal fadeIn = smooth(progress / 0.07);
   const qreal fadeOut = smooth((1.0 - progress) / 0.28);
 
   QPainter painter(this);
   painter.setRenderHint(QPainter::Antialiasing, true);
-  painter.setOpacity(clampUnit(fadeIn * fadeOut));
-  paintAura(painter, grow);
-  switch (m_style) {
-  case 0:
-    paintFirework(painter, progress, grow);
-    break;
-  case 1:
-    paintSpiral(painter, progress, grow);
-    break;
-  case 2:
-    paintFlower(painter, progress, grow);
-    break;
-  default:
-    paintOrbit(painter, progress, grow);
-    break;
+  if (now < kSparkleDurationMs) {
+    painter.setOpacity(clampUnit(fadeIn * fadeOut));
+    paintAura(painter, grow);
+    switch (m_style) {
+    case 0:
+      paintFirework(painter, progress, grow);
+      break;
+    case 1:
+      paintSpiral(painter, progress, grow);
+      break;
+    case 2:
+      paintFlower(painter, progress, grow);
+      break;
+    default:
+      paintOrbit(painter, progress, grow);
+      break;
+    }
+    painter.setOpacity(1.0);
   }
+  paintTrail(painter, now);
 }

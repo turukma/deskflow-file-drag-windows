@@ -35,6 +35,7 @@ public:
    * can ask for it with `getActiveComputer`.
    */
   void setActiveComputer(const QString &active, const QString &computers);
+  void setMonitorLayouts(const QString &encoded);
   void setCursorLocked(bool locked);
 
 Q_SIGNALS:
@@ -47,10 +48,12 @@ private:
   void processCommand(QLocalSocket *clientSocket, const QString &command, const QStringList &parts) override;
 
   QString activeComputerMessage() const;
+  QString monitorLayoutsMessage() const;
   QString cursorLockMessage() const;
 
   QString m_activeComputer;
   QString m_computers;
+  QString m_monitorLayouts;
   bool m_cursorLocked = false;
 };
 

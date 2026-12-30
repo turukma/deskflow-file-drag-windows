@@ -7,12 +7,14 @@
 #include "server/ClientProxy1_9.h"
 
 #include "base/Log.h"
+#include "common/MonitorLayout.h"
 #include "deskflow/FileDragCodec.h"
 #include "deskflow/FileDragProtocol.h"
 #include "deskflow/ProtocolTypes.h"
 #include "deskflow/ProtocolUtil.h"
 #include "server/Server.h"
 
+#include <QJsonDocument>
 #include <cstring>
 
 using namespace deskflow::filedrag;
@@ -88,6 +90,19 @@ void ClientProxy1_9::fileDragSend(const Message &message)
 std::string ClientProxy1_9::getPlatform() const
 {
   return m_platform;
+}
+
+QList<deskflow::cursors::MonitorInfo> ClientProxy1_9::getMonitors() const
+{
+  return m_monitors;
+}
+
+void ClientProxy1_9::serverMonitorLayoutsChanged(const std::string &encoded)
+{
+  if (!m_sentCaps || !deskflow::filedrag::monitorLayoutAvailable(m_server->fileDragLocalCapabilities(), m_peerCaps)) {
+    return;
+  }
+  ProtocolUtil::writef(getStream(), kMsgDServerMonitors, &encoded);
 }
 
 void ClientProxy1_9::activeComputerChanged(const std::string &active, const std::string &computers)
@@ -253,6 +268,28 @@ bool ClientProxy1_9::parseMessage1_9(const uint8_t *code)
     if (auto *server = getServer(); server != nullptr) {
       // the platform is part of the computer list, so resend it
       server->notifyActiveComputer();
+    }
+    return true;
+  }
+
+  if (memcmp(code, kMsgDMonitorLayout, 4) == 0) {
+    std::string payload;
+    if (!ProtocolUtil::readf(getStream(), kMsgDMonitorLayout + 4, &payload)) {
+      return false;
+    }
+    if (!m_sentCaps || !deskflow::filedrag::monitorLayoutAvailable(m_localCaps, m_peerCaps)) {
+      LOG_WARN("client \"%s\" sent a monitor layout without the required capability", getName().c_str());
+      return true;
+    }
+    const auto document = QJsonDocument::fromJson(QByteArray::fromStdString(payload));
+    if (!document.isObject()) {
+      LOG_WARN("client \"%s\" sent an unreadable monitor layout", getName().c_str());
+      return true;
+    }
+    m_monitors = deskflow::cursors::monitorLayoutFromJson(document.object());
+    LOG_INFO("client \"%s\" reported %d monitor(s)", getName().c_str(), static_cast<int>(m_monitors.size()));
+    if (auto *server = getServer(); server != nullptr) {
+      server->notifyMonitorLayouts();
     }
     return true;
   }

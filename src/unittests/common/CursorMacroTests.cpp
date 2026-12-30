@@ -14,15 +14,27 @@ using namespace deskflow::cursors;
 
 namespace {
 
+MacroStep makeStep(const QString &monitorId, int x, int y, MacroButton button, int clicks)
+{
+  MacroStep step;
+  step.monitorId = monitorId;
+  step.xPercent = x;
+  step.yPercent = y;
+  step.button = button;
+  step.clicks = clicks;
+  return step;
+}
+
 Macro makeMacro()
 {
   Macro macro;
   macro.name = QStringLiteral("Проверка кнопок");
+  macro.targetComputer = QStringLiteral("MSI");
   macro.delayMs = 250;
   macro.steps = {
-      MacroStep{50, 50, MacroButton::Left, 1},
-      MacroStep{10, 90, MacroButton::Right, 2},
-      MacroStep{100, 0, MacroButton::Middle, 5},
+      makeStep(QStringLiteral("monitor-1"), 50, 50, MacroButton::Left, 1),
+      makeStep(QStringLiteral("monitor-1"), 10, 90, MacroButton::Right, 2),
+      makeStep(QStringLiteral("monitor-2"), 100, 0, MacroButton::Middle, 5),
   };
   return macro;
 }
@@ -38,6 +50,7 @@ private Q_SLOTS:
   void settingsRoundTrip();
   void invalidFieldsAreRejected();
   void payloadNeedsObjectAndVersion();
+  void legacyVersionOneIsStillAccepted();
   void settingsSkipDamagedEntries();
   void settingsDefaultsAreRegistered();
 };
@@ -54,9 +67,11 @@ void CursorMacroTests::payloadRoundTrip()
   const auto parsed = macroFromPayload(decoded);
   QVERIFY(parsed.has_value());
   QCOMPARE(parsed->name, source.name);
+  QCOMPARE(parsed->targetComputer, source.targetComputer);
   QCOMPARE(parsed->delayMs, source.delayMs);
   QCOMPARE(parsed->steps.size(), source.steps.size());
   for (int i = 0; i < source.steps.size(); ++i) {
+    QCOMPARE(parsed->steps.at(i).monitorId, source.steps.at(i).monitorId);
     QCOMPARE(parsed->steps.at(i).xPercent, source.steps.at(i).xPercent);
     QCOMPARE(parsed->steps.at(i).yPercent, source.steps.at(i).yPercent);
     QCOMPARE(static_cast<int>(parsed->steps.at(i).button), static_cast<int>(source.steps.at(i).button));
@@ -75,6 +90,7 @@ void CursorMacroTests::settingsRoundTrip()
   const auto parsed = macrosFromSettings(macrosToSettings({first, second}));
   QCOMPARE(parsed.size(), 2);
   QCOMPARE(parsed.at(0).name, first.name);
+  QCOMPARE(parsed.at(0).targetComputer, first.targetComputer);
   QCOMPARE(parsed.at(0).steps.size(), first.steps.size());
   QCOMPARE(parsed.at(1).name, second.name);
   QCOMPARE(parsed.at(1).steps.at(0).xPercent, 50);
@@ -138,6 +154,26 @@ void CursorMacroTests::payloadNeedsObjectAndVersion()
   QVERIFY(!macroFromPayload(noVersion).has_value());
 }
 
+void CursorMacroTests::legacyVersionOneIsStillAccepted()
+{
+  auto legacy = macroToJson(makeMacro());
+  legacy.remove(QStringLiteral("target"));
+  auto steps = legacy.value(QStringLiteral("steps")).toArray();
+  for (int i = 0; i < steps.size(); ++i) {
+    auto step = steps.at(i).toObject();
+    step.remove(QStringLiteral("monitor"));
+    steps.replace(i, step);
+  }
+  legacy.insert(QStringLiteral("steps"), steps);
+  legacy.insert(QStringLiteral("version"), 1);
+  const auto parsed = macroFromPayload(QJsonDocument(legacy).toJson(QJsonDocument::Compact));
+  QVERIFY(parsed.has_value());
+  QVERIFY(parsed->targetComputer.isEmpty());
+  for (const auto &step : parsed->steps) {
+    QVERIFY(step.monitorId.isEmpty());
+  }
+}
+
 void CursorMacroTests::settingsSkipDamagedEntries()
 {
   const auto good = macroToJson(makeMacro());
@@ -162,7 +198,8 @@ void CursorMacroTests::settingsDefaultsAreRegistered()
 {
   for (const auto &key :
        {Settings::InputSwitch::ArrivalMode, Settings::InputSwitch::ArrivalXPercent,
-        Settings::InputSwitch::ArrivalYPercent, Settings::InputSwitch::Macros}) {
+        Settings::InputSwitch::ArrivalYPercent, Settings::InputSwitch::Macros, Settings::InputSwitch::ArrivalPoints,
+        Settings::InputSwitch::CursorTrail}) {
     QVERIFY2(Settings::validKeys().contains(key), qPrintable(key));
     QVERIFY(Settings::defaultValue(key).isValid());
   }
@@ -173,6 +210,8 @@ void CursorMacroTests::settingsDefaultsAreRegistered()
   QCOMPARE(Settings::defaultValue(Settings::InputSwitch::ArrivalXPercent).toInt(), 50);
   QCOMPARE(Settings::defaultValue(Settings::InputSwitch::ArrivalYPercent).toInt(), 50);
   QVERIFY(Settings::defaultValue(Settings::InputSwitch::Macros).toString().isEmpty());
+  QVERIFY(Settings::defaultValue(Settings::InputSwitch::ArrivalPoints).toString().isEmpty());
+  QVERIFY(Settings::defaultValue(Settings::InputSwitch::CursorTrail).toBool());
 }
 
 QTEST_MAIN(CursorMacroTests)

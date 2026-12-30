@@ -79,15 +79,59 @@ QSpinBox *makeSpinBox(QWidget *parent, int minimum, int maximum, int value, cons
   return spin;
 }
 
+const ComputerMonitors *findComputer(const QList<ComputerMonitors> &layouts, const QString &name)
+{
+  for (const auto &computer : layouts) {
+    if (computer.name == name) {
+      return &computer;
+    }
+  }
+  return nullptr;
+}
+
+QString monitorLocationWord(const MonitorInfo &monitor, const MonitorInfo *primary)
+{
+  if (primary == nullptr || monitor.primary) {
+    return QStringLiteral("основной");
+  }
+  if (monitor.bounds.top() >= primary->bounds.bottom()) {
+    return QStringLiteral("под основным");
+  }
+  if (monitor.bounds.bottom() <= primary->bounds.top()) {
+    return QStringLiteral("над основным");
+  }
+  if (monitor.bounds.left() >= primary->bounds.right()) {
+    return QStringLiteral("справа от основного");
+  }
+  if (monitor.bounds.right() <= primary->bounds.left()) {
+    return QStringLiteral("слева от основного");
+  }
+  return QStringLiteral("дополнительный");
+}
+
+QString monitorDisplayName(const MonitorInfo &monitor, const QList<MonitorInfo> &monitors, int ordinal)
+{
+  return QStringLiteral("Монитор %1 — %2, %3×%4")
+      .arg(ordinal + 1)
+      .arg(monitorLocationWord(monitor, primaryMonitor(monitors)))
+      .arg(monitor.bounds.width())
+      .arg(monitor.bounds.height());
+}
+
 } // namespace
 
-ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool canRunNow)
+ClickMacroDialog::ClickMacroDialog(
+    QWidget *parent, QList<Macro> macros, bool canRunNow, QList<ComputerMonitors> monitorLayouts,
+    QString localComputerName
+)
     : QDialog(parent),
       m_macros(std::move(macros)),
-      m_canRunNow(canRunNow)
+      m_canRunNow(canRunNow),
+      m_monitorLayouts(std::move(monitorLayouts)),
+      m_localComputerName(std::move(localComputerName))
 {
   setWindowTitle(QStringLiteral("Сценарии кликов"));
-  resize(880, 610);
+  resize(1020, 640);
 
   auto *root = new QVBoxLayout(this);
   root->setContentsMargins(14, 12, 14, 12);
@@ -95,8 +139,8 @@ ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool ca
 
   auto *intro = new QLabel(
       QStringLiteral(
-          "Сценарий — это последовательность кликов мышью на другом ПК. Он выполняется на ПК, где "
-          "сейчас нет курсора, и в конце возвращает курсор точно туда, откуда вы его отправили. "
+          "Сценарий — это последовательность кликов мышью на выбранном ПК. Если этот ПК сейчас не активен, "
+          "курсор перейдёт на него, выполнит клики и вернётся точно туда, откуда вы его отправили. "
           "Работает при включённой быстрой смене сервера («Вручную» или «Автоматически»)."
       ),
       this
@@ -155,6 +199,31 @@ ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool ca
   m_nameEdit->setPlaceholderText(QStringLiteral("Например: «Открыть окно на втором ПК»"));
   form->addRow(QStringLiteral("Название:"), m_nameEdit);
 
+  m_targetCombo = new QComboBox(m_editor);
+  m_targetCombo->setObjectName(QStringLiteral("clickMacroTarget"));
+  m_targetCombo->setToolTip(
+      QStringLiteral("На каком ПК выполнять клики. Можно выбрать любой подключённый компьютер, включая этот.")
+  );
+  bool needsAutoTarget = m_monitorLayouts.isEmpty();
+  for (const auto &macro : std::as_const(m_macros)) {
+    if (macro.targetComputer.isEmpty()) {
+      needsAutoTarget = true;
+    }
+  }
+  if (needsAutoTarget) {
+    m_targetCombo->addItem(QStringLiteral("Другой ПК (автоматически)"), QString());
+  }
+  for (const auto &computer : m_monitorLayouts) {
+    auto label = computer.name;
+    if (!m_localComputerName.isEmpty()) {
+      label += computer.name == m_localComputerName ? QStringLiteral(" (этот ПК)") : QStringLiteral(" (другой ПК)");
+    } else if (computer.local) {
+      label += QStringLiteral(" (сервер)");
+    }
+    m_targetCombo->addItem(label, computer.name);
+  }
+  form->addRow(QStringLiteral("Выполнять на:"), m_targetCombo);
+
   m_delaySpin = new QSpinBox(m_editor);
   m_delaySpin->setObjectName(QStringLiteral("clickMacroDelay"));
   m_delaySpin->setRange(kMinDelayMs, kMaxDelayMs);
@@ -162,8 +231,8 @@ ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool ca
   m_delaySpin->setSuffix(QStringLiteral(" мс"));
   m_delaySpin->setValue(300);
   m_delaySpin->setToolTip(QStringLiteral(
-      "Сколько ждать после перехода на другой ПК и после каждого клика. 300 мс — хорошее значение "
-      "для обычных окон; увеличьте, если окно на другом ПК открывается медленно."
+      "Сколько ждать после перехода на выбранный ПК и после каждого клика. 300 мс — хорошее значение "
+      "для обычных окон; увеличьте, если окно на выбранном ПК открывается медленно."
   ));
   form->addRow(QStringLiteral("Пауза перед каждым кликом:"), m_delaySpin);
   editorLayout->addLayout(form);
@@ -174,19 +243,21 @@ ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool ca
   stepsTitle->setFont(stepsTitleFont);
   editorLayout->addWidget(stepsTitle);
 
-  m_steps = new QTableWidget(0, 4, m_editor);
+  m_steps = new QTableWidget(0, 5, m_editor);
   m_steps->setObjectName(QStringLiteral("clickMacroSteps"));
   m_steps->setHorizontalHeaderLabels(
-      {QStringLiteral("X, %"), QStringLiteral("Y, %"), QStringLiteral("Кнопка"), QStringLiteral("Кликов")}
+      {QStringLiteral("Монитор"), QStringLiteral("X, %"), QStringLiteral("Y, %"), QStringLiteral("Кнопка"),
+       QStringLiteral("Кликов")}
   );
-  m_steps->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  m_steps->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+  m_steps->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
   m_steps->verticalHeader()->setDefaultSectionSize(32);
   m_steps->setSelectionBehavior(QAbstractItemView::SelectRows);
   m_steps->setSelectionMode(QAbstractItemView::SingleSelection);
   m_steps->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_steps->setMinimumHeight(150);
   m_steps->setToolTip(
-      QStringLiteral("Каждая строка — один клик. X и Y задаются в процентах от размеров экрана целевого ПК.")
+      QStringLiteral("Каждая строка — один клик. Сначала выберите монитор, затем X и Y в процентах внутри него.")
   );
   editorLayout->addWidget(m_steps, 1);
 
@@ -206,8 +277,9 @@ ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool ca
 
   auto *stepsHint = new QLabel(
       QStringLiteral(
-          "X — слева направо, Y — сверху вниз: 0 % — край экрана, 50 % — середина. "
-          "«Кликов: 2» — двойной клик в этой точке. Клики выполняются по порядку сверху вниз."
+          "X и Y — проценты внутри выбранного в строке монитора: 0 % — левый/верхний край, 50 % — центр, "
+          "100 % — правый/нижний край. «Кликов: 2» — двойной клик в этой точке. Клики выполняются "
+          "по порядку сверху вниз."
       ),
       m_editor
   );
@@ -233,7 +305,7 @@ ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool ca
   m_runButton = buttonBox->addButton(QStringLiteral("Выполнить сейчас"), QDialogButtonBox::ActionRole);
   m_runButton->setObjectName(QStringLiteral("clickMacroRun"));
   m_runButton->setToolTip(
-      m_canRunNow ? QStringLiteral("Сохранить изменения и сразу выполнить выбранный сценарий на другом ПК.")
+      m_canRunNow ? QStringLiteral("Сохранить изменения и сразу выполнить выбранный сценарий на выбранном ПК.")
                   : QStringLiteral("Сейчас недоступно: нужны два активных ПК и включённая быстрая смена сервера.")
   );
   root->addWidget(buttonBox);
@@ -273,6 +345,14 @@ ClickMacroDialog::ClickMacroDialog(QWidget *parent, QList<Macro> macros, bool ca
     if (auto *item = m_list->item(m_current); item != nullptr) {
       item->setText(macroListText(m_macros[m_current]));
     }
+  });
+  connect(m_targetCombo, &QComboBox::currentIndexChanged, this, [this](int) {
+    if (m_updating || m_current < 0 || m_current >= m_macros.size()) {
+      return;
+    }
+    syncFormToCurrent();
+    normalizeStepMonitors(m_macros[m_current]);
+    loadSelectedFromMacro();
   });
   connect(m_steps, &QTableWidget::itemSelectionChanged, this, &ClickMacroDialog::updateEditorState);
 
@@ -320,6 +400,7 @@ void ClickMacroDialog::loadSelectedFromMacro()
   const bool hasMacro = m_current >= 0 && m_current < m_macros.size();
   if (!hasMacro) {
     m_nameEdit->clear();
+    m_targetCombo->setCurrentIndex(-1);
     m_delaySpin->setValue(300);
     m_steps->setRowCount(0);
     m_updating = false;
@@ -329,6 +410,16 @@ void ClickMacroDialog::loadSelectedFromMacro()
 
   const auto &macro = m_macros.at(m_current);
   m_nameEdit->setText(macro.name);
+  if (m_targetCombo->findData(macro.targetComputer) < 0) {
+    auto label = macro.targetComputer;
+    if (label.isEmpty()) {
+      label = QStringLiteral("Другой ПК (автоматически)");
+    } else {
+      label += QStringLiteral(" (не подключён)");
+    }
+    m_targetCombo->addItem(label, macro.targetComputer);
+  }
+  m_targetCombo->setCurrentIndex(m_targetCombo->findData(macro.targetComputer));
   m_delaySpin->setValue(macro.delayMs);
   m_steps->setRowCount(0);
 
@@ -339,23 +430,29 @@ void ClickMacroDialog::loadSelectedFromMacro()
       m_steps->setItem(row, column, new QTableWidgetItem());
     }
 
+    auto *monitor = new QComboBox(m_steps);
+    monitor->setMinimumWidth(190);
+    monitor->setObjectName(QStringLiteral("clickMacroStepMonitor"));
+    fillStepMonitorCombo(monitor, macro.targetComputer, step.monitorId);
+    m_steps->setCellWidget(row, 0, monitor);
+
     auto *x = makeSpinBox(m_steps, 0, 100, step.xPercent, QStringLiteral(" %"));
     auto *y = makeSpinBox(m_steps, 0, 100, step.yPercent, QStringLiteral(" %"));
     x->setToolTip(QStringLiteral("0 % — левый край, 50 % — середина, 100 % — правый край"));
     y->setToolTip(QStringLiteral("0 % — верхний край, 50 % — середина, 100 % — нижний край"));
-    m_steps->setCellWidget(row, 0, x);
-    m_steps->setCellWidget(row, 1, y);
+    m_steps->setCellWidget(row, 1, x);
+    m_steps->setCellWidget(row, 2, y);
 
     auto *button = new QComboBox(m_steps);
     button->addItem(QStringLiteral("Левый"), static_cast<int>(MacroButton::Left));
     button->addItem(QStringLiteral("Средний"), static_cast<int>(MacroButton::Middle));
     button->addItem(QStringLiteral("Правый"), static_cast<int>(MacroButton::Right));
     button->setCurrentIndex(button->findData(static_cast<int>(step.button)));
-    m_steps->setCellWidget(row, 2, button);
+    m_steps->setCellWidget(row, 3, button);
 
     auto *clicks = makeSpinBox(m_steps, 1, kMaxClicksPerStep, step.clicks, QString());
     clicks->setToolTip(QStringLiteral("Сколько раз нажать эту кнопку в точке. 2 — двойной клик."));
-    m_steps->setCellWidget(row, 3, clicks);
+    m_steps->setCellWidget(row, 4, clicks);
   }
 
   if (m_steps->rowCount() > 0) {
@@ -396,18 +493,21 @@ void ClickMacroDialog::syncFormToCurrent()
   }
   auto &macro = m_macros[m_current];
   macro.name = m_nameEdit->text();
+  macro.targetComputer = m_targetCombo->currentData().toString();
   macro.delayMs = m_delaySpin->value();
   QList<MacroStep> steps;
   steps.reserve(m_steps->rowCount());
   for (int row = 0; row < m_steps->rowCount(); ++row) {
-    const auto *x = qobject_cast<QSpinBox *>(m_steps->cellWidget(row, 0));
-    const auto *y = qobject_cast<QSpinBox *>(m_steps->cellWidget(row, 1));
-    const auto *button = qobject_cast<QComboBox *>(m_steps->cellWidget(row, 2));
-    const auto *clicks = qobject_cast<QSpinBox *>(m_steps->cellWidget(row, 3));
-    if (x == nullptr || y == nullptr || button == nullptr || clicks == nullptr) {
+    const auto *monitor = qobject_cast<QComboBox *>(m_steps->cellWidget(row, 0));
+    const auto *x = qobject_cast<QSpinBox *>(m_steps->cellWidget(row, 1));
+    const auto *y = qobject_cast<QSpinBox *>(m_steps->cellWidget(row, 2));
+    const auto *button = qobject_cast<QComboBox *>(m_steps->cellWidget(row, 3));
+    const auto *clicks = qobject_cast<QSpinBox *>(m_steps->cellWidget(row, 4));
+    if (monitor == nullptr || x == nullptr || y == nullptr || button == nullptr || clicks == nullptr) {
       continue;
     }
     MacroStep step;
+    step.monitorId = monitor->currentData().toString();
     step.xPercent = x->value();
     step.yPercent = y->value();
     step.button = static_cast<MacroButton>(button->currentData().toInt());
@@ -432,12 +532,96 @@ void ClickMacroDialog::addMacro()
   }
   Macro macro;
   macro.name = uniqueMacroName(m_macros, QStringLiteral("Сценарий"));
+  macro.targetComputer = defaultTargetComputer();
   macro.delayMs = 300;
-  macro.steps.append(MacroStep{});
+  MacroStep step;
+  if (const auto *computer = findComputer(m_monitorLayouts, macro.targetComputer);
+      computer != nullptr && !computer->monitors.isEmpty()) {
+    step.monitorId = primaryMonitor(computer->monitors)->id;
+  }
+  macro.steps.append(step);
   m_macros.append(macro);
   rebuildList(m_macros.size() - 1);
   m_nameEdit->setFocus();
   m_nameEdit->selectAll();
+}
+
+void ClickMacroDialog::fillStepMonitorCombo(
+    QComboBox *combo, const QString &target, const QString &selectedMonitor
+) const
+{
+  combo->clear();
+  const auto *computer = findComputer(m_monitorLayouts, target);
+  if (selectedMonitor.isEmpty()) {
+    combo->addItem(QStringLiteral("Весь виртуальный стол (как раньше)"), QString());
+  }
+
+  if (computer != nullptr && !computer->monitors.isEmpty()) {
+    const auto monitors = sortedMonitors(computer->monitors);
+    for (int i = 0; i < monitors.size(); ++i) {
+      combo->addItem(monitorDisplayName(monitors.at(i), monitors, i), monitors.at(i).id);
+    }
+    if (!selectedMonitor.isEmpty()) {
+      int index = combo->findData(selectedMonitor);
+      if (index < 0) {
+        index = 0;
+      }
+      combo->setCurrentIndex(index);
+    }
+  } else if (!selectedMonitor.isEmpty()) {
+    combo->addItem(QStringLiteral("Монитор недоступен — весь виртуальный стол"), QString());
+    combo->setCurrentIndex(0);
+  }
+  combo->setToolTip(QStringLiteral(
+      "Физический монитор выбранного ПК. Позиция X/Y считается внутри него; «весь виртуальный стол» — старый способ."
+  ));
+}
+
+void ClickMacroDialog::normalizeStepMonitors(Macro &macro) const
+{
+  const auto *computer = findComputer(m_monitorLayouts, macro.targetComputer);
+  for (auto &step : macro.steps) {
+    if (step.monitorId.isEmpty()) {
+      continue;
+    }
+    bool found = false;
+    if (computer != nullptr) {
+      for (const auto &monitor : computer->monitors) {
+        if (monitor.id == step.monitorId) {
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) {
+      if (computer != nullptr && !computer->monitors.isEmpty()) {
+        step.monitorId = primaryMonitor(computer->monitors)->id;
+      } else {
+        step.monitorId.clear();
+      }
+    }
+  }
+}
+
+QString ClickMacroDialog::defaultTargetComputer() const
+{
+  if (m_monitorLayouts.isEmpty()) {
+    return {};
+  }
+  if (!m_localComputerName.isEmpty()) {
+    for (const auto &computer : m_monitorLayouts) {
+      if (computer.name != m_localComputerName) {
+        return computer.name;
+      }
+    }
+  } else {
+    for (const auto &computer : m_monitorLayouts) {
+      if (!computer.local) {
+        return computer.name;
+      }
+    }
+  }
+  return m_monitorLayouts.first().name;
 }
 
 void ClickMacroDialog::duplicateMacro()

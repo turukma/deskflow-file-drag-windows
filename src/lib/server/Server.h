@@ -11,6 +11,7 @@
 #include "base/Event.h"
 #include "base/Stopwatch.h"
 #include "common/CursorMacro.h"
+#include "common/MonitorLayout.h"
 #include "common/NetworkProtocol.h"
 #include "deskflow/Clipboard.h"
 #include "deskflow/ClipboardTypes.h"
@@ -225,6 +226,8 @@ public:
 
   //! Tell the gui and every 1.9+ client which computer has the cursor.
   void notifyActiveComputer() const;
+  //! Tell the gui about the physical monitors of all connected computers.
+  void notifyMonitorLayouts() const;
   //! Tell the destination GUI that an intentional cursor jump just arrived there.
   void notifyCursorArrival(BaseClientProxy *computer);
   //! Tell the gui and every 1.9+ client whether Scroll Lock currently blocks switching.
@@ -274,6 +277,11 @@ private:
   void getCursorArrivalPoint(const BaseClientProxy *computer, int32_t &x, int32_t &y) const;
   //! Map screen percentages in the target computer's shape to a safe pixel position.
   void getCursorPercentPoint(const BaseClientProxy *computer, int xPercent, int yPercent, int32_t &x, int32_t &y) const;
+  void getCursorPercentPoint(const QRect &bounds, int xPercent, int yPercent, int32_t &x, int32_t &y) const;
+  //! Resolve one macro click, using its monitor or the legacy virtual-desktop percentages.
+  void getCursorMacroStepPoint(
+      const BaseClientProxy *computer, const deskflow::cursors::MacroStep &step, int32_t &x, int32_t &y
+  ) const;
 
   //! Timer-driven click macro playback (guarded by m_cursorMacro.active).
   void startCursorMacroTimer(int milliseconds);

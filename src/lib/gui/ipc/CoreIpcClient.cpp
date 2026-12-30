@@ -42,6 +42,11 @@ void CoreIpcClient::requestActiveComputer()
   sendMessage(QStringLiteral("getActiveComputer"));
 }
 
+void CoreIpcClient::requestMonitorLayouts()
+{
+  sendMessage(QStringLiteral("getMonitorLayouts"));
+}
+
 void CoreIpcClient::requestCursorLock()
 {
   sendMessage(QStringLiteral("getCursorLock"));

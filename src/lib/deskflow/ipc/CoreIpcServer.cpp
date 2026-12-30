@@ -77,6 +77,10 @@ void CoreIpcServer::processCommand(QLocalSocket *clientSocket, const QString &co
     writeToClientSocket(clientSocket, activeComputerMessage());
     return;
   }
+  if (command == QStringLiteral("getMonitorLayouts")) {
+    writeToClientSocket(clientSocket, monitorLayoutsMessage());
+    return;
+  }
   if (command == QStringLiteral("runMacro")) {
     if (parts.size() < 2 || parts.at(1).isEmpty()) {
       LOG_WARN("core ipc server got runMacro without a payload");
@@ -112,10 +116,24 @@ void CoreIpcServer::setActiveComputer(const QString &active, const QString &comp
   broadcastCommand(message.left(equals), message.mid(equals + 1));
 }
 
+void CoreIpcServer::setMonitorLayouts(const QString &encoded)
+{
+  if (m_monitorLayouts == encoded) {
+    return;
+  }
+  m_monitorLayouts = encoded;
+  broadcastCommand(QStringLiteral("monitorLayouts"), encoded);
+}
+
 QString CoreIpcServer::activeComputerMessage() const
 {
   // "activeComputer=<active>;<name|platform>,<name|platform>"
   return QStringLiteral("activeComputer=%1;%2").arg(m_activeComputer, m_computers);
+}
+
+QString CoreIpcServer::monitorLayoutsMessage() const
+{
+  return QStringLiteral("monitorLayouts=%1").arg(m_monitorLayouts);
 }
 
 void CoreIpcServer::setCursorLocked(bool locked)

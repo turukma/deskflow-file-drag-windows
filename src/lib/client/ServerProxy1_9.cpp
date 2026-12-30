@@ -90,12 +90,23 @@ void ServerProxy1_9::requestRoleSwap(const std::string &hosts)
 
 void ServerProxy1_9::requestCursorMacro(const std::string &payload)
 {
-  if (!deskflow::filedrag::cursorMacroAvailable(m_localCaps, m_peerCaps)) {
+  if (!deskflow::filedrag::cursorMacroAvailable(m_localCaps, m_peerCaps) ||
+      !deskflow::filedrag::monitorLayoutAvailable(m_localCaps, m_peerCaps)) {
     LOG_WARN("can't run a click macro: the server does not support it");
     return;
   }
   LOG_INFO("asking the server to run a click macro");
   ProtocolUtil::writef(getStream(), kMsgDCursorMacro, &payload);
+}
+
+void ServerProxy1_9::sendMonitorLayout()
+{
+  if (!deskflow::filedrag::monitorLayoutAvailable(m_localCaps, m_peerCaps)) {
+    return;
+  }
+  const auto layout = getClient()->monitorLayoutJson().toStdString();
+  LOG_INFO("announcing monitor layout to the server");
+  ProtocolUtil::writef(getStream(), kMsgDMonitorLayout, &layout);
 }
 
 ServerProxy::ConnectionResult ServerProxy1_9::parseHandshakeMessage(const uint8_t *code)
@@ -157,6 +168,10 @@ ServerProxy::ConnectionResult ServerProxy1_9::fileDragMessage(const uint8_t *cod
       m_sentPlatform = true;
       const auto platform = deskflow::localPlatformName();
       ProtocolUtil::writef(getStream(), kMsgDPlatform, &platform);
+    }
+    if (!m_sentMonitors && deskflow::filedrag::monitorLayoutAvailable(m_localCaps, m_peerCaps)) {
+      m_sentMonitors = true;
+      sendMonitorLayout();
     }
     return ConnectionResult::Okay;
 
@@ -230,6 +245,18 @@ bool ServerProxy1_9::parseMessage1_9(const uint8_t *code)
       return true;
     }
     getClient()->cursorArrival();
+    return true;
+  }
+  if (memcmp(code, kMsgDServerMonitors, 4) == 0) {
+    std::string encoded;
+    if (!ProtocolUtil::readf(getStream(), kMsgDServerMonitors + 4, &encoded)) {
+      LOG_WARN("truncated DSML message from server");
+      return true;
+    }
+    if (!deskflow::filedrag::monitorLayoutAvailable(m_localCaps, m_peerCaps)) {
+      return true;
+    }
+    getClient()->monitorLayoutsFromServer(encoded);
     return true;
   }
   if (memcmp(code, kMsgDSwapGo, 4) == 0) {

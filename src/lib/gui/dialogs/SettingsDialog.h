@@ -9,10 +9,13 @@
 #pragma once
 #include <QDialog>
 
+#include "common/MonitorLayout.h"
 #include "gui/config/ServerConfig.h"
 
 class SettingsDialogButtonBox;
+class QCheckBox;
 class QComboBox;
+class QLabel;
 class QSpinBox;
 class QWidget;
 
@@ -26,7 +29,10 @@ class SettingsDialog : public QDialog
 
 public:
   void extracted();
-  SettingsDialog(QWidget *parent, const ServerConfig &serverConfig, int startTab = 0);
+  SettingsDialog(
+      QWidget *parent, const ServerConfig &serverConfig, int startTab = 0,
+      const QList<deskflow::cursors::ComputerMonitors> &monitorLayouts = {}
+  );
   ~SettingsDialog() override;
 
 Q_SIGNALS:
@@ -36,7 +42,7 @@ protected:
   void changeEvent(QEvent *e) override;
 
 private:
-  void initConnections() const;
+  void initConnections();
   void regenCertificates();
   void browseCertificatePath();
   void browseLogPath();
@@ -57,7 +63,11 @@ private:
   /// @brief Enables controls when they should be.
   void updateControls();
   void updateArrivalControls() const;
-  void readArrivalSettings(int &mode, int &xPercent, int &yPercent) const;
+  deskflow::cursors::ArrivalPoint arrivalPointFromUi() const;
+  void loadArrivalPoint(const deskflow::cursors::ArrivalPoint &point);
+  void storeArrivalPoint();
+  void loadArrivalTargets();
+  void showArrivalTarget(const QString &name);
 
   /// @brief updates the setting vaule for key size.
   void updateRequestedKeySize() const;
@@ -89,7 +99,18 @@ private:
   void setButtonBoxEnabledButtons() const;
 
   bool m_interfaceSetOnLoad = false;
+  QList<deskflow::cursors::ComputerMonitors> m_monitorLayouts;
+  QMap<QString, deskflow::cursors::ArrivalPoint> m_arrivalPoints;
+  QMap<QString, deskflow::cursors::ArrivalPoint> m_arrivalPointsOriginal;
+  QMap<QString, deskflow::cursors::ArrivalPoint> m_arrivalDefaults;
+  QString m_arrivalTargetName;
+  bool m_updatingArrival = false;
   QComboBox *m_inputSwitchMode = nullptr;
+  QCheckBox *m_cursorTrailCheck = nullptr;
+  QWidget *m_arrivalControls = nullptr;
+  QLabel *m_arrivalUnavailable = nullptr;
+  QComboBox *m_arrivalTarget = nullptr;
+  QComboBox *m_arrivalMonitor = nullptr;
   QComboBox *m_arrivalPlace = nullptr;
   QSpinBox *m_arrivalX = nullptr;
   QSpinBox *m_arrivalY = nullptr;

@@ -329,6 +329,7 @@ void MainWindow::connectSlots()
 
   connect(&m_coreProcess, &CoreProcess::connectedClientsChanged, this, &MainWindow::serverClientsChanged);
   connect(&m_coreProcess, &CoreProcess::activeComputerChanged, this, &MainWindow::handleActiveComputerChanged);
+  connect(&m_coreProcess, &CoreProcess::monitorLayoutsChanged, this, &MainWindow::handleMonitorLayouts);
   connect(&m_coreProcess, &CoreProcess::cursorLockChanged, this, &MainWindow::handleCursorLockChanged);
   connect(&m_coreProcess, &CoreProcess::cursorLockBlocked, this, &MainWindow::showCursorLockBubble);
   connect(&m_coreProcess, &CoreProcess::cursorArrival, this, &MainWindow::showCursorArrivalEffect);
@@ -548,7 +549,10 @@ void MainWindow::openInputSwitchSettings()
 
 void MainWindow::openSettingsTab(int tabIndex)
 {
-  auto dialog = SettingsDialog(this, m_serverConfig, tabIndex);
+  const auto monitorLayouts = m_coreProcess.mode() == Settings::CoreMode::Server
+                                  ? m_monitorLayouts
+                                  : QList<deskflow::cursors::ComputerMonitors>{};
+  auto dialog = SettingsDialog(this, m_serverConfig, tabIndex, monitorLayouts);
 
   connect(&dialog, &SettingsDialog::requestRemoveAllSettings, this, &MainWindow::clearSettings, Qt::UniqueConnection);
   if (dialog.exec() == QDialog::Accepted) {
@@ -830,6 +834,11 @@ void MainWindow::handleActiveComputerChanged(const QString &active, const QStrin
   setTrayIcon();
 }
 
+void MainWindow::handleMonitorLayouts(const QString &json)
+{
+  m_monitorLayouts = deskflow::cursors::computerMonitorsFromJson(json);
+}
+
 void MainWindow::updateSwitchMenu()
 {
   if (m_trayMenu == nullptr)
@@ -962,7 +971,9 @@ void MainWindow::openClickMacros()
   const auto macros = deskflow::cursors::macrosFromSettings(Settings::value(Settings::InputSwitch::Macros).toString());
   const bool canRunNow = Settings::inputSwitchAvailable() && m_coreProcess.isStarted() && !m_activeComputer.isEmpty() &&
                          m_computers.size() == 2 && m_roleSwapRole.isEmpty();
-  ClickMacroDialog dialog(this, macros, canRunNow);
+  ClickMacroDialog dialog(
+      this, macros, canRunNow, m_monitorLayouts, Settings::value(Settings::Core::ComputerName).toString()
+  );
   if (dialog.exec() != QDialog::Accepted) {
     return;
   }
@@ -1401,7 +1412,7 @@ void MainWindow::showCursorLockBubble()
 
 void MainWindow::showCursorArrivalEffect()
 {
-  if (m_cursorArrivalEffect != nullptr) {
+  if (m_cursorArrivalEffect != nullptr && Settings::value(Settings::InputSwitch::CursorTrail).toBool()) {
     m_cursorArrivalEffect->popAtCursor();
   }
 }

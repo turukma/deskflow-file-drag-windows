@@ -59,6 +59,8 @@ enum Capability : uint32_t
   kCapCursorArrival = 1u << 9,
   /// Can accept a click-macro run request (DSMC) from the client GUI/core.
   kCapCursorMacro = 1u << 10,
+  /// Can exchange the physical monitor rectangles (DMON) used for arrival points.
+  kCapMonitorLayout = 1u << 11,
 };
 
 //! Bits that must be negotiated in addition to the original 1.9 capability bits
@@ -111,6 +113,12 @@ constexpr bool cursorArrivalAvailable(uint32_t localCaps, uint32_t peerCaps)
 constexpr bool cursorMacroAvailable(uint32_t localCaps, uint32_t peerCaps)
 {
   return (localCaps & kCapCursorMacro) != 0 && (peerCaps & kCapCursorMacro) != 0;
+}
+
+//! True when both peers exchange DMON monitor layouts
+constexpr bool monitorLayoutAvailable(uint32_t localCaps, uint32_t peerCaps)
+{
+  return (localCaps & kCapMonitorLayout) != 0 && (peerCaps & kCapMonitorLayout) != 0;
 }
 
 //! True if the server (with \p serverCaps) may take file drags from a client with \p clientCaps

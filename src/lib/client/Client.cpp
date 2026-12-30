@@ -15,6 +15,7 @@
 #include "client/ServerProxy1_7.h"
 #include "client/ServerProxy1_8.h"
 #include "client/ServerProxy1_9.h"
+#include "common/MonitorLayout.h"
 #include "common/NetworkProtocol.h"
 #include "common/Settings.h"
 #include "deskflow/Clipboard.h"
@@ -34,6 +35,7 @@
 #include "net/TCPSocket.h"
 
 #include <QByteArray>
+#include <QJsonDocument>
 #include <QMetaEnum>
 
 #include <cstdlib>
@@ -838,6 +840,7 @@ uint32_t Client::fileDragCapabilities() const
     caps |= kCapCursorLock;
     caps |= kCapCursorBubble;
     caps |= kCapCursorArrival;
+    caps |= kCapMonitorLayout;
   }
   return caps;
 }
@@ -846,6 +849,18 @@ bool Client::roleSwapSupported() const
 {
   using namespace deskflow::filedrag;
   return m_server != nullptr && roleSwapAvailable(fileDragCapabilities(), m_server->fileDragPeerCapabilities());
+}
+
+QString Client::monitorLayoutJson() const
+{
+  return QString::fromUtf8(
+      QJsonDocument(deskflow::cursors::monitorLayoutToJson(m_computer->getMonitors())).toJson(QJsonDocument::Compact)
+  );
+}
+
+void Client::monitorLayoutsFromServer(const std::string &encoded)
+{
+  ipcSendMonitorLayouts(QString::fromStdString(encoded));
 }
 
 void Client::fileTransferCapsChanged()

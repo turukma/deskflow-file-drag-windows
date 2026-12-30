@@ -17,21 +17,66 @@
 #include "gui/core/NetworkMonitor.h"
 #include "gui/widgets/SettingsDialogButtonBox.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFont>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPoint>
 #include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 using namespace deskflow::gui;
 
-SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig, int startTab)
+namespace {
+
+QString
+monitorLocationWord(const deskflow::cursors::MonitorInfo &monitor, const deskflow::cursors::MonitorInfo *primary)
+{
+  if (primary == nullptr || monitor.primary) {
+    return QStringLiteral("основной");
+  }
+  if (monitor.bounds.top() >= primary->bounds.bottom()) {
+    return QStringLiteral("под основным");
+  }
+  if (monitor.bounds.bottom() <= primary->bounds.top()) {
+    return QStringLiteral("над основным");
+  }
+  if (monitor.bounds.left() >= primary->bounds.right()) {
+    return QStringLiteral("справа от основного");
+  }
+  if (monitor.bounds.right() <= primary->bounds.left()) {
+    return QStringLiteral("слева от основного");
+  }
+  return QStringLiteral("дополнительный");
+}
+
+QString monitorDisplayName(
+    const deskflow::cursors::MonitorInfo &monitor, const QList<deskflow::cursors::MonitorInfo> &monitors, int ordinal
+)
+{
+  return QStringLiteral("Монитор %1 — %2, %3×%4")
+      .arg(ordinal + 1)
+      .arg(monitorLocationWord(monitor, deskflow::cursors::primaryMonitor(monitors)))
+      .arg(monitor.bounds.width())
+      .arg(monitor.bounds.height());
+}
+
+} // namespace
+
+SettingsDialog::SettingsDialog(
+    QWidget *parent, const ServerConfig &serverConfig, int startTab,
+    const QList<deskflow::cursors::ComputerMonitors> &monitorLayouts
+)
     : QDialog(parent),
+      m_monitorLayouts(monitorLayouts),
       ui{std::make_unique<Ui::SettingsDialog>()},
       m_serverConfig(serverConfig),
       m_buttonBox{new SettingsDialogButtonBox(this)}
@@ -80,18 +125,43 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
   arrivalTitle->setFont(arrivalTitleFont);
   auto *arrivalHint = new QLabel(
       QStringLiteral(
-          "Куда поставить курсор на целевом ПК при команде «Перевести курсор на …» — по кнопке, "
-          "из трея или по горячей клавише. Обычный переход мышью через край экрана настройка не меняет."
+          "Куда поставить курсор на другом ПК при команде «Перевести курсор на …» — по кнопке, из трея "
+          "или по горячей клавише. Выберите целевой ПК, его монитор и место на мониторе. Обычный переход "
+          "мышью через край экрана настройка не меняет."
       ),
       inputSwitchTab
   );
   arrivalHint->setWordWrap(true);
-  m_arrivalPlace = new QComboBox(inputSwitchTab);
+
+  m_arrivalUnavailable = new QLabel(
+      QStringLiteral(
+          "Список мониторов появится, когда этот ПК работает сервером и второй ПК подключён на обновлённой "
+          "сборке. Настройка хранится на сервере."
+      ),
+      inputSwitchTab
+  );
+  m_arrivalUnavailable->setWordWrap(true);
+
+  m_arrivalControls = new QWidget(inputSwitchTab);
+  auto *arrivalControlsLayout = new QVBoxLayout(m_arrivalControls);
+  arrivalControlsLayout->setContentsMargins(0, 0, 0, 0);
+  auto *arrivalForm = new QFormLayout();
+  m_arrivalTarget = new QComboBox(m_arrivalControls);
+  m_arrivalTarget->setObjectName(QStringLiteral("comboCursorArrivalTarget"));
+  m_arrivalTarget->setToolTip(
+      QStringLiteral("На какой компьютер переводится курсор. Для каждого ПК запоминается своя точка прибытия.")
+  );
+  arrivalForm->addRow(QStringLiteral("Переводим на:"), m_arrivalTarget);
+  m_arrivalMonitor = new QComboBox(m_arrivalControls);
+  m_arrivalMonitor->setObjectName(QStringLiteral("comboCursorArrivalMonitor"));
+  m_arrivalMonitor->setToolTip(QStringLiteral("Физический монитор целевого ПК. Список приходит с самого целевого ПК."));
+  arrivalForm->addRow(QStringLiteral("Монитор:"), m_arrivalMonitor);
+  m_arrivalPlace = new QComboBox(m_arrivalControls);
   m_arrivalPlace->setObjectName(QStringLiteral("comboCursorArrivalPlace"));
   auto addArrivalPreset = [this](const QString &label, int xPercent, int yPercent) {
     m_arrivalPlace->addItem(label, QPoint(xPercent, yPercent));
   };
-  addArrivalPreset(QStringLiteral("Центр экрана"), 50, 50);
+  addArrivalPreset(QStringLiteral("Центр монитора"), 50, 50);
   addArrivalPreset(QStringLiteral("Верхний левый угол"), 5, 5);
   addArrivalPreset(QStringLiteral("Верхний край, середина"), 50, 5);
   addArrivalPreset(QStringLiteral("Верхний правый угол"), 95, 5);
@@ -102,10 +172,12 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
   addArrivalPreset(QStringLiteral("Нижний правый угол"), 95, 95);
   addArrivalPreset(QStringLiteral("Своя точка…"), -1, -1);
   m_arrivalPlace->addItem(QStringLiteral("Последнее место на этом ПК"));
+  arrivalForm->addRow(QStringLiteral("Место на мониторе:"), m_arrivalPlace);
+  arrivalControlsLayout->addLayout(arrivalForm);
 
-  m_arrivalCustomRow = new QWidget(inputSwitchTab);
+  m_arrivalCustomRow = new QWidget(m_arrivalControls);
   auto *arrivalCustomLayout = new QHBoxLayout(m_arrivalCustomRow);
-  arrivalCustomLayout->setContentsMargins(12, 0, 0, 0);
+  arrivalCustomLayout->setContentsMargins(0, 0, 0, 0);
   arrivalCustomLayout->addWidget(new QLabel(QStringLiteral("X — слева направо:"), m_arrivalCustomRow));
   m_arrivalX = new QSpinBox(m_arrivalCustomRow);
   m_arrivalX->setObjectName(QStringLiteral("spinCursorArrivalX"));
@@ -123,11 +195,12 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
   m_arrivalY->setToolTip(QStringLiteral("0 % — верхний край, 50 % — середина, 100 % — нижний край"));
   arrivalCustomLayout->addWidget(m_arrivalY);
   arrivalCustomLayout->addStretch(1);
+  arrivalControlsLayout->addWidget(m_arrivalCustomRow);
 
   auto *arrivalFootHint = new QLabel(
       QStringLiteral(
-          "50 % / 50 % — центр. Настройка применяется на этом ПК, когда он работает сервером. "
-          "Сценарии кликов настраиваются в меню «Управление → Сценарии кликов»."
+          "X и Y — проценты внутри выбранного монитора: 0 % — левый/верхний край, 50 % — центр, "
+          "100 % — правый/нижний край. Настройка действует на этом ПК, когда он работает сервером."
       ),
       inputSwitchTab
   );
@@ -135,9 +208,25 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
 
   inputSwitchLayout->addWidget(arrivalTitle);
   inputSwitchLayout->addWidget(arrivalHint);
-  inputSwitchLayout->addWidget(m_arrivalPlace);
-  inputSwitchLayout->addWidget(m_arrivalCustomRow);
+  inputSwitchLayout->addWidget(m_arrivalUnavailable);
+  inputSwitchLayout->addWidget(m_arrivalControls);
   inputSwitchLayout->addWidget(arrivalFootHint);
+  inputSwitchLayout->addSpacing(10);
+  m_cursorTrailCheck = new QCheckBox(QStringLiteral("Шлейф за курсором после перехода — 3 секунды"), inputSwitchTab);
+  m_cursorTrailCheck->setObjectName(QStringLiteral("checkCursorTrail"));
+  m_cursorTrailCheck->setToolTip(QStringLiteral(
+      "Показывает цветной шлейф, который следует за курсором 3 секунды после прибытия по команде перехода. "
+      "Настройка действует на том ПК, куда прибыл курсор."
+  ));
+  inputSwitchLayout->addWidget(m_cursorTrailCheck);
+  auto *cursorTrailHint = new QLabel(
+      QStringLiteral(
+          "Шлейф рисуется на том ПК, куда прибыл курсор. Здесь его можно включить отдельно для этого компьютера."
+      ),
+      inputSwitchTab
+  );
+  cursorTrailHint->setWordWrap(true);
+  inputSwitchLayout->addWidget(cursorTrailHint);
   inputSwitchLayout->addStretch(1);
   ui->tabWidget->insertTab(1, inputSwitchTab, QStringLiteral("Смена сервера"));
 
@@ -187,7 +276,24 @@ SettingsDialog::SettingsDialog(QWidget *parent, const ServerConfig &serverConfig
 
   adjustSize();
   QApplication::processEvents();
+  // Word-wrapped hints settle their height only after the first layout pass.
+  // Re-apply the size hint so new lower controls (the cursor-trail switch) never
+  // squeeze the explanatory text on a smaller dialog width.
+  adjustSize();
+  QApplication::processEvents();
   setFixedHeight(height());
+  // Wrapped labels can receive their final width only after the dialog is shown.
+  // Re-check the height then, so the extra lower section never clips explanatory text.
+  QTimer::singleShot(0, this, [this] {
+    if (layout() == nullptr) {
+      return;
+    }
+    const int needed =
+        layout()->hasHeightForWidth() ? layout()->heightForWidth(width()) : layout()->sizeHint().height();
+    if (needed > height()) {
+      setFixedHeight(needed);
+    }
+  });
   setWindowFlags((windowFlags() | Qt::CustomizeWindowHint) & ~Qt::WindowMinMaxButtonsHint);
 
   setButtonBoxEnabledButtons();
@@ -203,7 +309,7 @@ void SettingsDialog::changeEvent(QEvent *e)
   }
 }
 
-void SettingsDialog::initConnections() const
+void SettingsDialog::initConnections()
 {
   connect(m_buttonBox, &SettingsDialogButtonBox::accepted, this, &SettingsDialog::accept);
   connect(m_buttonBox, &SettingsDialogButtonBox::rejected, this, &QDialog::reject);
@@ -235,12 +341,40 @@ void SettingsDialog::initConnections() const
   connect(ui->comboTlsKeyLength, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->comboLanguage, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(m_inputSwitchMode, &QComboBox::currentIndexChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(m_cursorTrailCheck, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(m_arrivalTarget, &QComboBox::currentIndexChanged, this, [this](int) {
+    if (m_updatingArrival) {
+      return;
+    }
+    storeArrivalPoint();
+    m_arrivalTargetName = m_arrivalTarget->currentData().toString();
+    m_updatingArrival = true;
+    showArrivalTarget(m_arrivalTargetName);
+    m_updatingArrival = false;
+    setButtonBoxEnabledButtons();
+  });
+  connect(m_arrivalMonitor, &QComboBox::currentIndexChanged, this, [this](int) {
+    if (!m_updatingArrival) {
+      setButtonBoxEnabledButtons();
+    }
+  });
   connect(m_arrivalPlace, &QComboBox::currentIndexChanged, this, [this](int) {
+    if (m_updatingArrival) {
+      return;
+    }
     updateArrivalControls();
     setButtonBoxEnabledButtons();
   });
-  connect(m_arrivalX, &QSpinBox::valueChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
-  connect(m_arrivalY, &QSpinBox::valueChanged, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(m_arrivalX, &QSpinBox::valueChanged, this, [this](int) {
+    if (!m_updatingArrival) {
+      setButtonBoxEnabledButtons();
+    }
+  });
+  connect(m_arrivalY, &QSpinBox::valueChanged, this, [this](int) {
+    if (!m_updatingArrival) {
+      setButtonBoxEnabledButtons();
+    }
+  });
   connect(ui->rbAutoHide, &QRadioButton::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->cbPreventSleep, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->rbCloseToTray, &QRadioButton::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
@@ -359,11 +493,9 @@ void SettingsDialog::accept()
   Settings::setValue(Settings::Core::ComputerEnterCommand, ui->lineCommandEnter->text());
   Settings::setValue(Settings::Core::ComputerExitCommand, ui->lineCommandExit->text());
   Settings::setValue(Settings::InputSwitch::Mode, m_inputSwitchMode->currentData().toInt());
-  int arrivalMode, arrivalXPercent, arrivalYPercent;
-  readArrivalSettings(arrivalMode, arrivalXPercent, arrivalYPercent);
-  Settings::setValue(Settings::InputSwitch::ArrivalMode, arrivalMode);
-  Settings::setValue(Settings::InputSwitch::ArrivalXPercent, arrivalXPercent);
-  Settings::setValue(Settings::InputSwitch::ArrivalYPercent, arrivalYPercent);
+  Settings::setValue(Settings::InputSwitch::CursorTrail, m_cursorTrailCheck->isChecked());
+  storeArrivalPoint();
+  Settings::setValue(Settings::InputSwitch::ArrivalPoints, arrivalPointsToSettings(m_arrivalPoints));
 
   Settings::ProcessMode mode;
   if (ui->groupService->isChecked())
@@ -393,25 +525,8 @@ void SettingsDialog::loadFromConfig()
   ui->lineCommandEnter->setText(Settings::value(Settings::Core::ComputerEnterCommand).toString());
   ui->lineCommandExit->setText(Settings::value(Settings::Core::ComputerExitCommand).toString());
   m_inputSwitchMode->setCurrentIndex(m_inputSwitchMode->findData(static_cast<int>(Settings::inputSwitchMode())));
-  const auto arrivalMode = Settings::cursorArrivalMode();
-  const int arrivalXPercent = qBound(0, Settings::value(Settings::InputSwitch::ArrivalXPercent).toInt(), 100);
-  const int arrivalYPercent = qBound(0, Settings::value(Settings::InputSwitch::ArrivalYPercent).toInt(), 100);
-  m_arrivalX->setValue(arrivalXPercent);
-  m_arrivalY->setValue(arrivalYPercent);
-  if (arrivalMode == Settings::CursorArrivalLast) {
-    m_arrivalPlace->setCurrentIndex(m_arrivalPlace->count() - 1);
-  } else if (arrivalMode == Settings::CursorArrivalCenter) {
-    m_arrivalPlace->setCurrentIndex(m_arrivalPlace->findData(QPoint(50, 50)));
-  } else {
-    int index = m_arrivalPlace->findData(QPoint(arrivalXPercent, arrivalYPercent));
-    // 50/50 has a dedicated "center" item. A stored custom center is still
-    // meaningfully different for isModified(), so keep the custom item.
-    if (index < 0 || (arrivalXPercent == 50 && arrivalYPercent == 50)) {
-      index = m_arrivalPlace->findData(QPoint(-1, -1));
-    }
-    m_arrivalPlace->setCurrentIndex(index);
-  }
-  updateArrivalControls();
+  m_cursorTrailCheck->setChecked(Settings::value(Settings::InputSwitch::CursorTrail).toBool());
+  loadArrivalTargets();
 
   const auto processMode = Settings::value(Settings::Core::ProcessMode).value<Settings::ProcessMode>();
   ui->groupService->setChecked(processMode == Settings::ProcessMode::Service);
@@ -464,23 +579,137 @@ void SettingsDialog::updateArrivalControls() const
   m_arrivalCustomRow->setEnabled(custom && m_arrivalPlace->isEnabled());
 }
 
-void SettingsDialog::readArrivalSettings(int &mode, int &xPercent, int &yPercent) const
+deskflow::cursors::ArrivalPoint SettingsDialog::arrivalPointFromUi() const
 {
+  deskflow::cursors::ArrivalPoint point;
+  point.monitorId = m_arrivalMonitor->currentData().toString();
   const QVariant data = m_arrivalPlace->currentData();
   if (!data.isValid()) {
-    mode = Settings::CursorArrivalLast;
+    point.place = deskflow::cursors::ArrivalPlace::Last;
+  } else if (data.toPoint() == QPoint(50, 50)) {
+    point.place = deskflow::cursors::ArrivalPlace::Center;
   } else {
-    const QPoint point = data.toPoint();
-    if (point.x() < 0) {
-      mode = Settings::CursorArrivalCustom;
-    } else if (point == QPoint(50, 50)) {
-      mode = Settings::CursorArrivalCenter;
-    } else {
-      mode = Settings::CursorArrivalCustom;
+    point.place = deskflow::cursors::ArrivalPlace::Custom;
+  }
+  point.xPercent = m_arrivalX->value();
+  point.yPercent = m_arrivalY->value();
+  return point;
+}
+
+void SettingsDialog::storeArrivalPoint()
+{
+  if (m_arrivalTargetName.isEmpty() || m_arrivalPoints.isEmpty()) {
+    return;
+  }
+  m_arrivalPoints.insert(m_arrivalTargetName, arrivalPointFromUi());
+}
+
+void SettingsDialog::loadArrivalPoint(const deskflow::cursors::ArrivalPoint &point)
+{
+  using namespace deskflow::cursors;
+
+  int monitorIndex = m_arrivalMonitor->findData(point.monitorId);
+  if (monitorIndex < 0 && m_arrivalMonitor->count() > 0) {
+    monitorIndex = 0;
+  }
+  m_arrivalMonitor->setCurrentIndex(monitorIndex);
+
+  const int xPercent = qBound(0, point.xPercent, 100);
+  const int yPercent = qBound(0, point.yPercent, 100);
+  m_arrivalX->setValue(xPercent);
+  m_arrivalY->setValue(yPercent);
+
+  if (point.place == ArrivalPlace::Last) {
+    m_arrivalPlace->setCurrentIndex(m_arrivalPlace->count() - 1);
+  } else if (point.place == ArrivalPlace::Center) {
+    m_arrivalPlace->setCurrentIndex(m_arrivalPlace->findData(QPoint(50, 50)));
+  } else {
+    int index = m_arrivalPlace->findData(QPoint(xPercent, yPercent));
+    // 50/50 has a dedicated center item; a custom center stays "custom".
+    if (index < 0 || (xPercent == 50 && yPercent == 50)) {
+      index = m_arrivalPlace->findData(QPoint(-1, -1));
+    }
+    m_arrivalPlace->setCurrentIndex(index);
+  }
+  updateArrivalControls();
+}
+
+void SettingsDialog::showArrivalTarget(const QString &name)
+{
+  using namespace deskflow::cursors;
+
+  const ComputerMonitors *computer = nullptr;
+  for (const auto &entry : m_monitorLayouts) {
+    if (entry.name == name) {
+      computer = &entry;
+      break;
     }
   }
-  xPercent = m_arrivalX->value();
-  yPercent = m_arrivalY->value();
+
+  m_arrivalMonitor->clear();
+  if (computer != nullptr) {
+    const auto monitors = sortedMonitors(computer->monitors);
+    for (int i = 0; i < monitors.size(); ++i) {
+      m_arrivalMonitor->addItem(monitorDisplayName(monitors.at(i), monitors, i), monitors.at(i).id);
+    }
+  }
+  loadArrivalPoint(m_arrivalPoints.value(name, ArrivalPoint{}));
+}
+
+void SettingsDialog::loadArrivalTargets()
+{
+  using namespace deskflow::cursors;
+
+  m_updatingArrival = true;
+  m_arrivalPoints = arrivalPointsFromSettings(Settings::value(Settings::InputSwitch::ArrivalPoints).toString());
+  m_arrivalDefaults.clear();
+  m_arrivalTarget->clear();
+
+  for (const auto &computer : m_monitorLayouts) {
+    ArrivalPoint defaultPoint;
+    if (const auto *primary = primaryMonitor(computer.monitors); primary != nullptr) {
+      defaultPoint.monitorId = primary->id;
+    }
+    m_arrivalDefaults.insert(computer.name, defaultPoint);
+
+    auto point = m_arrivalPoints.value(computer.name, defaultPoint);
+    if (point.monitorId.isEmpty() ||
+        std::none_of(computer.monitors.cbegin(), computer.monitors.cend(), [&point](const MonitorInfo &monitor) {
+          return monitor.id == point.monitorId;
+        })) {
+      point.monitorId = defaultPoint.monitorId;
+    }
+    m_arrivalPoints.insert(computer.name, point);
+
+    auto label = computer.name;
+    label += computer.local ? QStringLiteral(" (этот ПК)") : QStringLiteral(" (другой ПК)");
+    m_arrivalTarget->addItem(label, computer.name);
+  }
+  m_arrivalPointsOriginal = m_arrivalPoints;
+
+  const bool hasTargets = !m_monitorLayouts.isEmpty();
+  m_arrivalControls->setVisible(hasTargets);
+  m_arrivalUnavailable->setVisible(!hasTargets);
+  if (hasTargets) {
+    int selection = 0;
+    for (int i = 0; i < m_monitorLayouts.size(); ++i) {
+      if (!m_monitorLayouts.at(i).local) {
+        selection = i;
+        break;
+      }
+    }
+    m_arrivalTarget->setCurrentIndex(selection);
+    m_arrivalTargetName = m_arrivalTarget->currentData().toString();
+    showArrivalTarget(m_arrivalTargetName);
+  } else {
+    m_arrivalTargetName.clear();
+    m_arrivalMonitor->clear();
+    m_arrivalPlace->setCurrentIndex(m_arrivalPlace->findData(QPoint(50, 50)));
+    m_arrivalX->setValue(50);
+    m_arrivalY->setValue(50);
+  }
+  m_updatingArrival = false;
+  updateArrivalControls();
 }
 
 void SettingsDialog::updateTlsControls()
@@ -568,8 +797,8 @@ void SettingsDialog::updateControls()
   ui->lineCommandExit->setEnabled(writable && ui->cbRunExitCommand->isChecked());
   m_inputSwitchMode->setEnabled(writable && !serviceChecked && deskflow::platform::isWindows());
   const bool arrivalEnabled = writable && !serviceChecked && deskflow::platform::isWindows();
-  m_arrivalPlace->setEnabled(arrivalEnabled);
-  m_arrivalCustomRow->setEnabled(arrivalEnabled);
+  m_arrivalControls->setEnabled(arrivalEnabled);
+  m_cursorTrailCheck->setEnabled(arrivalEnabled);
 
   // Portable mode only ever applies to Windows.
   // Daemon options should only be available on Windows when *not* in portable mode.
@@ -630,11 +859,13 @@ bool SettingsDialog::isModified() const
   if (!ignoreInterface)
     modified = modified || ui->comboInterface->currentText() != Settings::value(Settings::Core::Interface).toString();
   modified = modified || (m_inputSwitchMode->currentData().toInt() != static_cast<int>(Settings::inputSwitchMode()));
-  int arrivalMode, arrivalXPercent, arrivalYPercent;
-  readArrivalSettings(arrivalMode, arrivalXPercent, arrivalYPercent);
-  modified = modified || arrivalMode != static_cast<int>(Settings::cursorArrivalMode()) ||
-             arrivalXPercent != Settings::value(Settings::InputSwitch::ArrivalXPercent).toInt() ||
-             arrivalYPercent != Settings::value(Settings::InputSwitch::ArrivalYPercent).toInt();
+  modified =
+      modified || (m_cursorTrailCheck->isChecked() != Settings::value(Settings::InputSwitch::CursorTrail).toBool());
+  if (!m_arrivalTargetName.isEmpty()) {
+    auto points = m_arrivalPoints;
+    points.insert(m_arrivalTargetName, arrivalPointFromUi());
+    modified = modified || points != m_arrivalPointsOriginal;
+  }
   return modified;
 }
 
@@ -643,8 +874,14 @@ bool SettingsDialog::isDefault() const
   const auto processMode = Settings::defaultValue(Settings::Core::ProcessMode).value<Settings::ProcessMode>();
   const auto logLevelIndex =
       static_cast<int>(LogLevel::fromOption(Settings::defaultValue(Settings::Log::Level).toString()));
-  int arrivalMode, arrivalXPercent, arrivalYPercent;
-  readArrivalSettings(arrivalMode, arrivalXPercent, arrivalYPercent);
+  bool arrivalIsDefault = true;
+  if (!m_arrivalDefaults.isEmpty()) {
+    auto points = m_arrivalPoints;
+    if (!m_arrivalTargetName.isEmpty()) {
+      points.insert(m_arrivalTargetName, arrivalPointFromUi());
+    }
+    arrivalIsDefault = points == m_arrivalDefaults;
+  }
 
   return (
       (ui->sbPort->value() == Settings::defaultValue(Settings::Core::Port).toInt()) &&
@@ -671,9 +908,8 @@ bool SettingsDialog::isDefault() const
       (ui->cbRunExitCommand->isChecked() == Settings::defaultValue(Settings::Core::EnableExitCommand).toBool()) &&
       (ui->comboLanguage->currentText() == "English") &&
       (m_inputSwitchMode->currentData().toInt() == static_cast<int>(Settings::InputSwitchOff)) &&
-      (arrivalMode == static_cast<int>(Settings::CursorArrivalCenter)) &&
-      (arrivalXPercent == Settings::defaultValue(Settings::InputSwitch::ArrivalXPercent).toInt()) &&
-      (arrivalYPercent == Settings::defaultValue(Settings::InputSwitch::ArrivalYPercent).toInt())
+      (m_cursorTrailCheck->isChecked() == Settings::defaultValue(Settings::InputSwitch::CursorTrail).toBool()) &&
+      arrivalIsDefault
   );
 }
 
@@ -718,7 +954,13 @@ void SettingsDialog::resetToDefault()
 
   ui->comboInterface->setCurrentIndex(0);
   m_inputSwitchMode->setCurrentIndex(m_inputSwitchMode->findData(static_cast<int>(Settings::InputSwitchOff)));
-  m_arrivalPlace->setCurrentIndex(m_arrivalPlace->findData(QPoint(50, 50)));
+  m_cursorTrailCheck->setChecked(Settings::defaultValue(Settings::InputSwitch::CursorTrail).toBool());
+  if (!m_arrivalDefaults.isEmpty()) {
+    m_arrivalPoints = m_arrivalDefaults;
+    m_updatingArrival = true;
+    showArrivalTarget(m_arrivalTargetName);
+    m_updatingArrival = false;
+  }
   updateArrivalControls();
 
   qDebug() << "reset to default values";

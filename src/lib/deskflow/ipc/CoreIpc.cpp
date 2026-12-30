@@ -47,6 +47,15 @@ void ipcSendActiveComputer(const QString &active, const QString &computers)
   );
 }
 
+void ipcSendMonitorLayouts(const QString &encoded)
+{
+  auto &server = deskflow::core::ipc::CoreIpcServer::instance();
+  QMetaObject::invokeMethod(
+      &server, [encoded] { deskflow::core::ipc::CoreIpcServer::instance().setMonitorLayouts(encoded); },
+      Qt::QueuedConnection
+  );
+}
+
 void ipcSendCursorLock(bool locked)
 {
   auto &server = deskflow::core::ipc::CoreIpcServer::instance();

@@ -111,6 +111,8 @@ Q_SIGNALS:
    * \param computers Connected computers as "name|platform" strings.
    */
   void activeComputerChanged(const QString &active, const QStringList &computers);
+  //! Connected computers with their physical monitor rectangles (MonitorLayout JSON).
+  void monitorLayoutsChanged(const QString &json);
   //! Scroll Lock (or the configured default) is holding the cursor on the active PC
   void cursorLockChanged(bool locked);
   //! The user just tried to cross a screen edge while Scroll Lock is holding the cursor

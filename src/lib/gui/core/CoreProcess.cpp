@@ -178,6 +178,7 @@ void CoreProcess::connectCoreIpc()
     qDebug("connected to core ipc server");
     if (m_coreIpcClient) {
       m_coreIpcClient->requestActiveComputer();
+      m_coreIpcClient->requestMonitorLayouts();
       m_coreIpcClient->requestCursorLock();
     }
   });
@@ -629,6 +630,7 @@ void CoreProcess::setConnectionState(ConnectionState state)
 
   if (state == ConnectionState::Disconnected) {
     Q_EMIT activeComputerChanged({}, {});
+    Q_EMIT monitorLayoutsChanged({});
     Q_EMIT cursorLockChanged(false);
   }
 }
@@ -648,6 +650,7 @@ void CoreProcess::setProcessState(ProcessState state)
 
   if (state != ProcessState::Started) {
     Q_EMIT activeComputerChanged({}, {});
+    Q_EMIT monitorLayoutsChanged({});
     Q_EMIT cursorLockChanged(false);
   }
 }
@@ -706,6 +709,9 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     const auto active = separator < 0 ? args : args.left(separator);
     const auto list = separator < 0 ? QString() : args.mid(separator + 1);
     Q_EMIT activeComputerChanged(active, list.isEmpty() ? QStringList() : list.split(','));
+  } else if (command == "monitorLayouts") {
+    const auto json = QByteArray::fromBase64(args.toLatin1(), QByteArray::Base64UrlEncoding);
+    Q_EMIT monitorLayoutsChanged(QString::fromUtf8(json));
   } else if (command == "cursorLock") {
     Q_EMIT cursorLockChanged(args == QStringLiteral("1"));
   } else if (command == "cursorLockBlocked") {

@@ -33,6 +33,8 @@ public:
   uint32_t fileDragPeerCapabilities() const override;
   int fileDragProtocolMinor() const override;
   void fileDragSend(const deskflow::filedrag::Message &message) override;
+  QList<deskflow::cursors::MonitorInfo> getMonitors() const override;
+  void serverMonitorLayoutsChanged(const std::string &encoded) override;
 
   std::string getPlatform() const override;
   void activeComputerChanged(const std::string &active, const std::string &computers) override;
@@ -55,4 +57,5 @@ private:
   uint32_t m_localCaps = deskflow::filedrag::kCapNone;
   bool m_sentCaps = false;
   std::string m_platform;
+  QList<deskflow::cursors::MonitorInfo> m_monitors;
 };

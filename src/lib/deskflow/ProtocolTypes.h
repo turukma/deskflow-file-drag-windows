@@ -1607,6 +1607,40 @@ extern const char *const kMsgDCursorArrival;
  */
 extern const char *const kMsgDCursorMacro;
 
+/**
+ * @brief Monitor rectangles announced by a client for monitor-aware cursor arrival.
+ *
+ * **Message Code**: `"DMON"`
+ * **Direction**: Client → Server
+ * **Format**: `"DMON%s"`
+ * **Parameters**:
+ * - `$1`: monitor layout as compact UTF-8 JSON (string)
+ *
+ * Contains the physical display ids, bounds in the client's virtual-screen
+ * coordinates and the primary flag. Sent after the 1.9 capability exchange
+ * when both sides advertise kCapMonitorLayout. The server shows these
+ * monitors in the arrival-point settings and resolves monitor ids for jumps.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDMonitorLayout;
+/**
+ * @brief All connected computers and their monitors, sent by the server to clients.
+ *
+ * **Message Code**: `"DSML"`
+ * **Direction**: Server → Client
+ * **Format**: `"DSML%s"`
+ * **Parameters**:
+ * - `$1`: base64url-encoded MonitorLayout JSON (string) used by the GUI
+ *
+ * Lets the client GUI edit click macros with the same real monitor names it
+ * would see on the server. Server-to-server GUI notifications use Core IPC,
+ * not this protocol message.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDServerMonitors;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

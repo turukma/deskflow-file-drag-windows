@@ -407,6 +407,12 @@ QVariant Settings::defaultValue(const QString &key)
   if (key == InputSwitch::Macros)
     return QString();
 
+  if (key == InputSwitch::ArrivalPoints)
+    return QString();
+
+  if (key == InputSwitch::CursorTrail)
+    return true;
+
   if (key == Core::ProcessMode) {
 #ifdef Q_OS_WIN
     if (!Settings::isPortableMode())

@@ -114,6 +114,11 @@ void PrimaryClient::getCursorPos(int32_t &x, int32_t &y) const
   m_computer->getCursorPos(x, y);
 }
 
+QList<deskflow::cursors::MonitorInfo> PrimaryClient::getMonitors() const
+{
+  return m_computer->getMonitors();
+}
+
 void PrimaryClient::enable()
 {
   m_computer->enable();

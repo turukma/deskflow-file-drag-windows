@@ -10,6 +10,7 @@
 
 #include "base/IEventQueue.h"
 #include "base/Log.h"
+#include "common/MonitorLayout.h"
 #include "deskflow/AppUtil.h"
 #include "deskflow/Computer.h"
 #include "deskflow/DeskflowException.h"
@@ -582,10 +583,36 @@ void Server::notifyActiveComputer() const
   }
 
   ipcSendActiveComputer(QString::fromStdString(active), QString::fromStdString(computers));
+  notifyMonitorLayouts();
   for (const auto &[name, client] : m_clients) {
     if (client != m_primaryClient &&
         deskflow::filedrag::roleSwapAvailable(fileDragLocalCapabilities(), client->fileDragPeerCapabilities())) {
       client->activeComputerChanged(active, computers);
+    }
+  }
+}
+
+void Server::notifyMonitorLayouts() const
+{
+  QList<deskflow::cursors::ComputerMonitors> computers;
+  for (const auto &[name, client] : m_clients) {
+    if (client == nullptr) {
+      continue;
+    }
+    deskflow::cursors::ComputerMonitors computer;
+    computer.name = QString::fromStdString(getName(client));
+    computer.monitors = client->getMonitors();
+    computer.local = client == m_primaryClient;
+    computers.append(computer);
+  }
+
+  const auto json = deskflow::cursors::computerMonitorsToJson(computers);
+  const auto encoded = json.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+  ipcSendMonitorLayouts(QString::fromLatin1(encoded));
+  const auto encodedString = encoded.toStdString();
+  for (const auto &[name, client] : m_clients) {
+    if (client != nullptr) {
+      client->serverMonitorLayoutsChanged(encodedString);
     }
   }
 }
@@ -841,9 +868,7 @@ void Server::jumpToComputer(BaseClientProxy *newComputer)
   }
 }
 
-void Server::getCursorPercentPoint(
-    const BaseClientProxy *computer, int xPercent, int yPercent, int32_t &x, int32_t &y
-) const
+void Server::getCursorPercentPoint(const QRect &bounds, int xPercent, int yPercent, int32_t &x, int32_t &y) const
 {
   auto map = [](int32_t start, int32_t size, int percent) -> int32_t {
     if (percent < 0) {
@@ -858,29 +883,100 @@ void Server::getCursorPercentPoint(
     return static_cast<int32_t>(value >= start + size ? start + size - 1 : value);
   };
 
+  x = map(bounds.x(), bounds.width(), xPercent);
+  y = map(bounds.y(), bounds.height(), yPercent);
+}
+
+void Server::getCursorPercentPoint(
+    const BaseClientProxy *computer, int xPercent, int yPercent, int32_t &x, int32_t &y
+) const
+{
   int32_t ax;
   int32_t ay;
   int32_t aw;
   int32_t ah;
   computer->getShape(ax, ay, aw, ah);
-  x = map(ax, aw, xPercent);
-  y = map(ay, ah, yPercent);
+  getCursorPercentPoint(QRect(ax, ay, aw, ah), xPercent, yPercent, x, y);
 }
 
 void Server::getCursorArrivalPoint(const BaseClientProxy *computer, int32_t &x, int32_t &y) const
 {
-  if (Settings::cursorArrivalMode() == Settings::CursorArrivalLast) {
+  using namespace deskflow::cursors;
+
+  const auto points = arrivalPointsFromSettings(Settings::value(Settings::InputSwitch::ArrivalPoints).toString());
+  const ArrivalPoint point = points.value(QString::fromStdString(getName(computer)));
+  if (point.place == ArrivalPlace::Last) {
     computer->getJumpCursorPos(x, y);
     return;
   }
 
-  int xPercent = 50;
-  int yPercent = 50;
-  if (Settings::cursorArrivalMode() == Settings::CursorArrivalCustom) {
-    xPercent = Settings::value(Settings::InputSwitch::ArrivalXPercent).toInt();
-    yPercent = Settings::value(Settings::InputSwitch::ArrivalYPercent).toInt();
+  QRect bounds;
+  const auto monitors = computer->getMonitors();
+  const MonitorInfo *selected = nullptr;
+  if (!monitors.isEmpty()) {
+    if (!point.monitorId.isEmpty()) {
+      for (const auto &monitor : monitors) {
+        if (monitor.id == point.monitorId) {
+          selected = &monitor;
+          break;
+        }
+      }
+    }
+    if (selected == nullptr) {
+      selected = primaryMonitor(monitors);
+    }
   }
-  getCursorPercentPoint(computer, xPercent, yPercent, x, y);
+  if (selected != nullptr) {
+    bounds = selected->bounds;
+  } else {
+    int32_t ax;
+    int32_t ay;
+    int32_t aw;
+    int32_t ah;
+    computer->getShape(ax, ay, aw, ah);
+    bounds = QRect(ax, ay, aw, ah);
+  }
+
+  if (point.place == ArrivalPlace::Custom) {
+    getCursorPercentPoint(bounds, point.xPercent, point.yPercent, x, y);
+  } else {
+    getCursorPercentPoint(bounds, 50, 50, x, y);
+  }
+}
+
+void Server::getCursorMacroStepPoint(
+    const BaseClientProxy *computer, const deskflow::cursors::MacroStep &step, int32_t &x, int32_t &y
+) const
+{
+  using namespace deskflow::cursors;
+
+  if (step.monitorId.isEmpty()) {
+    getCursorPercentPoint(computer, step.xPercent, step.yPercent, x, y);
+    return;
+  }
+
+  QRect bounds;
+  const auto monitors = computer->getMonitors();
+  for (const auto &monitor : monitors) {
+    if (monitor.id == step.monitorId) {
+      bounds = monitor.bounds;
+      break;
+    }
+  }
+  if (bounds.isNull() && !monitors.isEmpty()) {
+    if (const auto *primary = primaryMonitor(monitors); primary != nullptr) {
+      bounds = primary->bounds;
+    }
+  }
+  if (bounds.isNull()) {
+    int32_t ax;
+    int32_t ay;
+    int32_t aw;
+    int32_t ah;
+    computer->getShape(ax, ay, aw, ah);
+    bounds = QRect(ax, ay, aw, ah);
+  }
+  getCursorPercentPoint(bounds, step.xPercent, step.yPercent, x, y);
 }
 
 void Server::startCursorMacroTimer(int milliseconds)
@@ -948,9 +1044,22 @@ bool Server::runCursorMacro(const std::string &payload)
 
   BaseClientProxy *origin = m_active;
   BaseClientProxy *target = nullptr;
-  for (const auto &[name, client] : m_clients) {
-    if (client != nullptr && client != origin) {
-      target = client;
+  if (!parsed->targetComputer.isEmpty()) {
+    for (const auto &[name, client] : m_clients) {
+      if (client != nullptr && QString::fromStdString(getName(client)) == parsed->targetComputer) {
+        target = client;
+        break;
+      }
+    }
+    if (target == nullptr) {
+      LOG_WARN("cursor macro ignored: target computer \"%s\" is not connected", qPrintable(parsed->targetComputer));
+      return false;
+    }
+  } else {
+    for (const auto &[name, client] : m_clients) {
+      if (client != nullptr && client != origin) {
+        target = client;
+      }
     }
   }
   if (target == nullptr) {
@@ -961,18 +1070,20 @@ bool Server::runCursorMacro(const std::string &payload)
   const auto &firstStep = parsed->steps.at(0);
   int32_t firstX;
   int32_t firstY;
-  getCursorPercentPoint(target, firstStep.xPercent, firstStep.yPercent, firstX, firstY);
+  getCursorMacroStepPoint(target, firstStep, firstX, firstY);
 
   const int32_t originX = m_x;
   const int32_t originY = m_y;
   origin->setJumpCursorPos(originX, originY);
 
-  m_cursorMacroSwitching = true;
-  switchComputer(target, firstX, firstY, false);
-  m_cursorMacroSwitching = false;
-  if (m_active != target) {
-    LOG_WARN("cursor macro could not switch to \"%s\"", getName(target).c_str());
-    return false;
+  if (target != origin) {
+    m_cursorMacroSwitching = true;
+    switchComputer(target, firstX, firstY, false);
+    m_cursorMacroSwitching = false;
+    if (m_active != target) {
+      LOG_WARN("cursor macro could not switch to \"%s\"", getName(target).c_str());
+      return false;
+    }
   }
 
   m_cursorMacro = CursorMacroPlayback{};
@@ -994,7 +1105,9 @@ bool Server::runCursorMacro(const std::string &payload)
       qPrintable(parsed->name), getName(target).c_str(), clicks, static_cast<int>(m_cursorMacro.steps.size()),
       getName(origin).c_str(), originX, originY
   );
-  notifyCursorArrival(target);
+  if (target != origin) {
+    notifyCursorArrival(target);
+  }
   startCursorMacroTimer(m_cursorMacro.delayMs);
   return true;
 }
@@ -1021,7 +1134,7 @@ void Server::handleCursorMacroTimer()
   const auto step = m_cursorMacro.steps.at(m_cursorMacro.nextStep);
   int32_t x;
   int32_t y;
-  getCursorPercentPoint(m_cursorMacro.target, step.xPercent, step.yPercent, x, y);
+  getCursorMacroStepPoint(m_cursorMacro.target, step, x, y);
 
   m_x = x;
   m_y = y;
@@ -1083,6 +1196,18 @@ void Server::finishCursorMacro()
       return;
     }
     notifyCursorArrival(origin);
+  } else if (m_cursorMacro.origin == m_cursorMacro.target) {
+    const int32_t originX = m_cursorMacro.originX;
+    const int32_t originY = m_cursorMacro.originY;
+    if (m_x != originX || m_y != originY) {
+      m_x = originX;
+      m_y = originY;
+      m_xDelta = 0;
+      m_yDelta = 0;
+      m_xDelta2 = 0;
+      m_yDelta2 = 0;
+      m_active->mouseMove(originX, originY);
+    }
   }
 
   LOG_INFO("cursor macro finished; cursor returned to \"%s\"", getName(origin).c_str());
@@ -2714,6 +2839,7 @@ uint32_t Server::fileDragLocalCapabilities() const
     caps |= deskflow::filedrag::kCapCursorLock;
     caps |= deskflow::filedrag::kCapCursorBubble;
     caps |= deskflow::filedrag::kCapCursorArrival;
+    caps |= deskflow::filedrag::kCapMonitorLayout;
   }
   return caps;
 }

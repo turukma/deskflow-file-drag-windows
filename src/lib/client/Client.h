@@ -209,6 +209,10 @@ public:
   void requestSwitchToComputer(const std::string &computer);
   //! Ask the server to run a click macro on the other computer.
   void runCursorMacro(const std::string &payload);
+  //! Compact JSON with this computer's physical display layout (for DMON).
+  QString monitorLayoutJson() const;
+  //! Pass the server's monitor layout broadcast to the local GUI.
+  void monitorLayoutsFromServer(const std::string &encoded);
 
   //! Called by the server proxy when the server says which computer has the cursor.
   void activeComputerChanged(const std::string &active, const std::string &computers) const;
