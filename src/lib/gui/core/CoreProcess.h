@@ -117,7 +117,7 @@ Q_SIGNALS:
   void cursorLockChanged(bool locked);
   //! The user just tried to cross a screen edge while Scroll Lock is holding the cursor
   void cursorLockBlocked();
-  //! A deliberate cursor switch just arrived on this computer.
+  //! The cursor just arrived on this computer after a switch.
   void cursorArrival();
   /**
    * The other computer asked to swap roles.

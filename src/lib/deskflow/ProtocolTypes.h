@@ -1576,21 +1576,23 @@ extern const char *const kMsgDCursorLock;
 extern const char *const kMsgDCursorBubble;
 
 /**
- * @brief The cursor has just arrived from a deliberate "switch to computer" request.
+ * @brief The cursor has just entered this computer after a successful switch.
  *
  * **Message Code**: `"DSAE"`
  * **Direction**: Server → Client
  * **Format**: `"DSAE"`
  *
- * Sent only to the computer that received the cursor, so its GUI can play a
- * short pointer-arrival sparkle. Requires kCapCursorArrival.
+ * Sent only to the computer that received the cursor, both after an explicit
+ * "switch to computer" request and after the normal mouse crossed a screen
+ * edge. Its GUI can play the arrival effect (the three-second cursor trail
+ * and burst) when enabled. Requires kCapCursorArrival.
  *
  * @since Protocol version 1.9
  */
 extern const char *const kMsgDCursorArrival;
 
 /**
- * @brief A client asks the server to run a click macro on the other computer.
+ * @brief A client asks the server to run a click macro on a chosen computer.
  *
  * **Message Code**: `"DSMC"`
  * **Direction**: Client → Server
@@ -1598,10 +1600,11 @@ extern const char *const kMsgDCursorArrival;
  * **Parameters**:
  * - `$1`: Macro definition as compact UTF-8 JSON (string)
  *
- * The macro is validated by the server; it runs on the other computer relative
- * to the current cursor position and returns the cursor to its saved place.
- * Requires kCapCursorMacro. The server's GUI sends the same request directly to
- * its local core, without this protocol message.
+ * The macro is validated by the server. Format version 2 names the target
+ * computer and the monitor id for every step; older payloads without these
+ * fields keep the old "other computer" behavior. The cursor returns to its
+ * saved place afterwards. Requires kCapCursorMacro. The server's GUI sends the
+ * same request directly to its local core, without this protocol message.
  *
  * @since Protocol version 1.9
  */

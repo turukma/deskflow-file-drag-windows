@@ -461,11 +461,7 @@ void Server::switchToComputerByName(const std::string &computer)
 
   m_active->setJumpCursorPos(m_x, m_y);
   LOG_INFO("switching to \"%s\" on request", name.c_str());
-  BaseClientProxy *previous = m_active;
   switchComputer(target, x, y, false);
-  if (previous != m_active && m_active == target) {
-    notifyCursorArrival(target);
-  }
 }
 
 void Server::sendSwapInfo(BaseClientProxy *client) const
@@ -844,6 +840,11 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
     auto *info = new Server::SwitchToComputerInfo(m_active->getName());
     m_events->addEvent(Event(EventTypes::ServerComputerSwitched, this, info));
     notifyActiveComputer();
+    // Every successful switch shows the arrival effect on the entered PC:
+    // both explicit "switch to" commands and the normal mouse crossing the edge.
+    if (!forScreensaver) {
+      notifyCursorArrival(m_active);
+    }
   } else {
     m_active->mouseMove(x, y);
   }
@@ -861,11 +862,7 @@ void Server::jumpToComputer(BaseClientProxy *newComputer)
   int32_t y;
   getCursorArrivalPoint(newComputer, x, y);
 
-  BaseClientProxy *previous = m_active;
   switchComputer(newComputer, x, y, false);
-  if (previous != m_active && m_active == newComputer) {
-    notifyCursorArrival(newComputer);
-  }
 }
 
 void Server::getCursorPercentPoint(const QRect &bounds, int xPercent, int yPercent, int32_t &x, int32_t &y) const
@@ -1105,9 +1102,6 @@ bool Server::runCursorMacro(const std::string &payload)
       qPrintable(parsed->name), getName(target).c_str(), clicks, static_cast<int>(m_cursorMacro.steps.size()),
       getName(origin).c_str(), originX, originY
   );
-  if (target != origin) {
-    notifyCursorArrival(target);
-  }
   startCursorMacroTimer(m_cursorMacro.delayMs);
   return true;
 }
@@ -1195,7 +1189,6 @@ void Server::finishCursorMacro()
       clearCursorMacro();
       return;
     }
-    notifyCursorArrival(origin);
   } else if (m_cursorMacro.origin == m_cursorMacro.target) {
     const int32_t originX = m_cursorMacro.originX;
     const int32_t originY = m_cursorMacro.originY;
