@@ -246,12 +246,12 @@ void ClickMacroDialogTests::previewDialogs()
   QTest::qWait(100);
   QVERIFY(settingsDialog.grab().save(outputDir + QStringLiteral("/arrival-point-settings.png")));
 
-  QCursor::setPos(300, 300);
+  QCursor::setPos(0, 300);
   CursorArrivalEffect effect;
   effect.popAtCursor();
   effect.show();
   const QList<QPoint> trailPath{
-      QPoint(300, 300), QPoint(345, 285), QPoint(390, 310), QPoint(435, 275), QPoint(480, 300), QPoint(520, 280),
+      QPoint(0, 300), QPoint(45, 285), QPoint(90, 310), QPoint(135, 275), QPoint(180, 300), QPoint(220, 280),
   };
   for (const auto &point : trailPath) {
     QCursor::setPos(point);

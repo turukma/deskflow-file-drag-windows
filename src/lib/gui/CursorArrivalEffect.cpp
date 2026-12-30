@@ -22,10 +22,10 @@
 
 namespace {
 
-constexpr int kEffectSize = 470;
 constexpr qint64 kDurationMs = 3000;
-constexpr qint64 kSparkleDurationMs = 2400;
-constexpr qint64 kTrailTailMs = 900;
+// The whole way from the screen edge where the cursor entered stays visible
+// for the complete three-second effect.
+constexpr qint64 kTrailTailMs = kDurationMs;
 constexpr qreal kPi = 3.14159265358979323846;
 constexpr qreal kGoldenAngle = 137.50776405003785;
 
@@ -200,10 +200,6 @@ void CursorArrivalEffect::updatePointerTrail(qint64 now)
 QRectF CursorArrivalEffect::currentPaintBounds(qint64 now) const
 {
   QRectF bounds;
-  if (now < kSparkleDurationMs) {
-    const qreal half = kEffectSize / 2.0;
-    bounds |= QRectF(m_center.x() - half, m_center.y() - half, kEffectSize, kEffectSize);
-  }
 
   qreal left = m_cursor.x();
   qreal top = m_cursor.y();
@@ -519,31 +515,8 @@ void CursorArrivalEffect::paintEvent(QPaintEvent *event)
   }
 
   const qint64 now = m_clock.elapsed();
-  const qreal progress = clampUnit(static_cast<qreal>(now) / kSparkleDurationMs);
-  const qreal grow = easeOutCubic(progress / 0.62);
-  const qreal fadeIn = smooth(progress / 0.07);
-  const qreal fadeOut = smooth((1.0 - progress) / 0.28);
 
   QPainter painter(this);
   painter.setRenderHint(QPainter::Antialiasing, true);
-  if (now < kSparkleDurationMs) {
-    painter.setOpacity(clampUnit(fadeIn * fadeOut));
-    paintAura(painter, grow);
-    switch (m_style) {
-    case 0:
-      paintFirework(painter, progress, grow);
-      break;
-    case 1:
-      paintSpiral(painter, progress, grow);
-      break;
-    case 2:
-      paintFlower(painter, progress, grow);
-      break;
-    default:
-      paintOrbit(painter, progress, grow);
-      break;
-    }
-    painter.setOpacity(1.0);
-  }
   paintTrail(painter, now);
 }

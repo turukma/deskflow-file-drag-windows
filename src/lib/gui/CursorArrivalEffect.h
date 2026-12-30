@@ -16,7 +16,7 @@ class QPainter;
 class QTimer;
 class QColor;
 
-//! Procedural arrival sparkle and a three-second trail that follows the cursor.
+//! Three-second trail that starts at the entry point and follows the cursor after a computer switch.
 class CursorArrivalEffect : public QWidget
 {
 public:
