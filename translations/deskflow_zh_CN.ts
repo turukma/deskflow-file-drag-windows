@@ -1115,7 +1115,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Check for updates on startup</source>
-        <translation>启动时检查更新</translation>
+        <translation type="vanished">启动时检查更新</translation>
     </message>
     <message>
         <source>Prevent this computer from going to sleep</source>
@@ -1301,6 +1301,10 @@ Enabling this setting will disable the server config GUI.</source>
         <source>Remove all settings</source>
         <translation type="unfinished">移除所有设置</translation>
     </message>
+    <message>
+        <source>Check for updates on startup (GitHub)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialogButtonBox</name>
@@ -1374,7 +1378,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>A new version v%1 is available</source>
-        <translation>新版本 v%1 可用</translation>
+        <translation type="vanished">新版本 v%1 可用</translation>
     </message>
     <message>
         <source>View local fingerprint</source>

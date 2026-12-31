@@ -39,6 +39,8 @@ add_library(${target} STATIC
   StyleUtils.h
   TlsUtility.cpp
   TlsUtility.h
+  UpdateManager.cpp
+  UpdateManager.h
   VersionChecker.cpp
   VersionChecker.h
   config/ComputerConfig.h
@@ -76,6 +78,8 @@ add_library(${target} STATIC
   dialogs/ServerConfigDialog.cpp
   dialogs/ServerConfigDialog.h
   dialogs/ServerConfigDialog.ui
+  dialogs/UpdateDialog.cpp
+  dialogs/UpdateDialog.h
   dialogs/SettingsDialog.cpp
   dialogs/SettingsDialog.h
   dialogs/SettingsDialog.ui

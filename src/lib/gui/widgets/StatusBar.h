@@ -57,6 +57,7 @@ private:
   QStringList m_fileTransferAvailablePeers;
   bool m_encrypted = false;
   QString m_securityLevel;
+  QString m_updateVersion;
   int m_connectionInterval = -1;
   QTimer *m_retryTimer = nullptr;
 };

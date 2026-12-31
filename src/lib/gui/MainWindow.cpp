@@ -21,6 +21,7 @@
 #include "dialogs/HelpDialog.h"
 #include "dialogs/ServerConfigDialog.h"
 #include "dialogs/SettingsDialog.h"
+#include "dialogs/UpdateDialog.h"
 
 #include "common/CursorMacro.h"
 #include "common/PlatformInfo.h"
@@ -89,6 +90,7 @@ MainWindow::MainWindow()
       m_macroMenu{new QMenu(QStringLiteral("Сценарии кликов"), this)},
       m_menuHelp{new QMenu(this)},
       m_actionAbout{new QAction(this)},
+      m_actionCheckUpdates{new QAction(this)},
       m_actionMinimize{new QAction(this)},
       m_actionQuit{new QAction(this)},
       m_actionTrayQuit{new QAction(this)},
@@ -297,6 +299,7 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::securityLevelChanged, m_statusBar, &StatusBar::setSecurityLevel);
 
   connect(m_actionAbout, &QAction::triggered, this, &MainWindow::openAboutDialog);
+  connect(m_actionCheckUpdates, &QAction::triggered, this, [this] { openUpdateDialog(true); });
   connect(m_actionMinimize, &QAction::triggered, this, &MainWindow::hide);
 
   connect(m_actionQuit, &QAction::triggered, this, &MainWindow::close);
@@ -364,9 +367,12 @@ void MainWindow::connectSlots()
   connect(m_logDock->toggleViewAction(), &QAction::toggled, this, &MainWindow::toggleLogVisible);
 
   connect(m_statusBar, &StatusBar::requestShowMyFingerprints, this, &MainWindow::showMyFingerprint);
-  connect(m_statusBar, &StatusBar::requestUpdateVersion, this, &MainWindow::openGetNewVersionUrl);
+  connect(m_statusBar, &StatusBar::requestUpdateVersion, this, [this] { openUpdateDialog(false); });
   connect(m_statusBar, &StatusBar::requestShowFileTransferCenter, this, &MainWindow::showFileTransferCenter);
-  connect(&m_versionChecker, &VersionChecker::updateFound, m_statusBar, &StatusBar::updateFound);
+  connect(&m_updateManager, &UpdateManager::updateAvailable, this, [this](const QString &version) {
+    qInfo("GitHub update %s is available (installed %s)", qPrintable(version), kVersion);
+    m_statusBar->updateFound(version);
+  });
 
   connect(m_guiDupeChecker, &QLocalServer::newConnection, this, &MainWindow::showAndActivate);
 
@@ -502,7 +508,6 @@ void MainWindow::clearSettings()
   m_networkMonitor->stopMonitoring();
 
   disconnect(&m_coreProcess, nullptr, this, nullptr);
-  disconnect(&m_versionChecker, nullptr, this, nullptr);
   disconnect(m_guiDupeChecker, nullptr, this, nullptr);
   disconnect(m_trayIcon, nullptr, this, nullptr);
   disconnect(m_logDock->toggleViewAction(), nullptr, this, nullptr);
@@ -532,9 +537,23 @@ void MainWindow::openAboutDialog()
   about.exec();
 }
 
-void MainWindow::openGetNewVersionUrl() const
+void MainWindow::openUpdateDialog(bool checkFirst)
 {
-  QDesktopServices::openUrl(QUrl(kUrlDownload));
+  const auto state = m_updateManager.state();
+  if (checkFirst && !m_updateManager.isBusy() && state != UpdateManager::State::Available &&
+      state != UpdateManager::State::ReadyToInstall) {
+    m_updateManager.checkForUpdates();
+  }
+
+  UpdateDialog dialog(&m_updateManager, this);
+  connect(&dialog, &UpdateDialog::restartRequested, this, [this] { QTimer::singleShot(0, this, &MainWindow::close); });
+  dialog.exec();
+}
+
+void MainWindow::checkForGitHubUpdates()
+{
+  if (Settings::value(Settings::Gui::GitHubUpdateCheck).toBool())
+    m_updateManager.checkForUpdates();
 }
 
 void MainWindow::openSettings()
@@ -739,14 +758,10 @@ void MainWindow::open()
   const auto kCriticalDialogDelay = 100;
   QTimer::singleShot(kCriticalDialogDelay, this, &messages::raiseCriticalDialog);
 
-  if (!Settings::value(Settings::Gui::AutoUpdateCheck).isValid()) {
-    Settings::setValue(Settings::Gui::AutoUpdateCheck, messages::showUpdateCheckOption(this));
-  }
-
-  if (Settings::value(Settings::Gui::AutoUpdateCheck).toBool()) {
-    m_versionChecker.checkLatest();
+  if (Settings::value(Settings::Gui::GitHubUpdateCheck).toBool()) {
+    QTimer::singleShot(1500, this, &MainWindow::checkForGitHubUpdates);
   } else {
-    qDebug() << "skipping check for new version, disabled";
+    qDebug() << "skipping GitHub update check, disabled";
   }
 
   if (Settings::value(Settings::Gui::AutoStartCore).toBool()) {
@@ -778,6 +793,8 @@ void MainWindow::createMenuBar()
   m_menuControl->addSeparator();
   m_menuControl->addMenu(m_macroMenu);
 
+  m_menuHelp->addAction(m_actionCheckUpdates);
+  m_menuHelp->addSeparator();
   m_menuHelp->addAction(m_actionAbout);
   m_menuHelp->addAction(m_actionShowHelp);
 
@@ -1886,6 +1903,7 @@ void MainWindow::updateText()
   m_actionStopCore->setText(tr("S&top"));
   //: %1 will be the replaced with the appname
   m_actionAbout->setText(tr("About %1...").arg(kAppName));
+  m_actionCheckUpdates->setText(QStringLiteral("Проверить обновления…"));
 
   m_actionShowHelp->setText(tr("View &Help"));
   m_actionFileTransfers->setText(tr("File &transfers..."));

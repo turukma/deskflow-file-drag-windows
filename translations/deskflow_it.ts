@@ -1113,7 +1113,7 @@ L&apos;abilitazione di questa impostazione disabiliterà l&apos;interfaccia graf
     </message>
     <message>
         <source>Check for updates on startup</source>
-        <translation>Controlla aggiornamenti all&apos;avvio</translation>
+        <translation type="vanished">Controlla aggiornamenti all&apos;avvio</translation>
     </message>
     <message>
         <source>Prevent this computer from going to sleep</source>
@@ -1299,6 +1299,10 @@ L&apos;abilitazione di questa impostazione disabiliterà l&apos;interfaccia graf
         <source>Remove all settings</source>
         <translation type="unfinished">Rimuovi tutte le impostazioni</translation>
     </message>
+    <message>
+        <source>Check for updates on startup (GitHub)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialogButtonBox</name>
@@ -1373,7 +1377,7 @@ L&apos;abilitazione di questa impostazione disabiliterà l&apos;interfaccia graf
     </message>
     <message>
         <source>A new version v%1 is available</source>
-        <translation>È disponibile una nuova versione v%1</translation>
+        <translation type="vanished">È disponibile una nuova versione v%1</translation>
     </message>
     <message>
         <source>View local fingerprint</source>

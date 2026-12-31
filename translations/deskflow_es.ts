@@ -1113,7 +1113,7 @@ Al habilitar esta opción, se deshabilitará la interfaz gráfica de usuario (GU
     </message>
     <message>
         <source>Check for updates on startup</source>
-        <translation type="unfinished">Buscar actualizaciones al iniciar</translation>
+        <translation type="obsolete">Buscar actualizaciones al iniciar</translation>
     </message>
     <message>
         <source>Prevent this computer from going to sleep</source>
@@ -1299,6 +1299,10 @@ Al habilitar esta opción, se deshabilitará la interfaz gráfica de usuario (GU
         <source>Remove all settings</source>
         <translation type="unfinished">Eliminar todas las configuraciones</translation>
     </message>
+    <message>
+        <source>Check for updates on startup (GitHub)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialogButtonBox</name>
@@ -1373,7 +1377,7 @@ Al habilitar esta opción, se deshabilitará la interfaz gráfica de usuario (GU
     </message>
     <message>
         <source>A new version v%1 is available</source>
-        <translation type="unfinished">Ya está disponible una nueva versión v%1</translation>
+        <translation type="obsolete">Ya está disponible una nueva versión v%1</translation>
     </message>
     <message>
         <source>View local fingerprint</source>

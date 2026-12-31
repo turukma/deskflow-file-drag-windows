@@ -1115,7 +1115,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Check for updates on startup</source>
-        <translation>起動時にソフトウェア更新を確認する</translation>
+        <translation type="vanished">起動時にソフトウェア更新を確認する</translation>
     </message>
     <message>
         <source>Prevent this computer from going to sleep</source>
@@ -1301,6 +1301,10 @@ Enabling this setting will disable the server config GUI.</source>
         <source>Remove all settings</source>
         <translation>すべての設定を消去する</translation>
     </message>
+    <message>
+        <source>Check for updates on startup (GitHub)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialogButtonBox</name>
@@ -1374,7 +1378,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>A new version v%1 is available</source>
-        <translation>新しいバージョン(v%1)が利用できます</translation>
+        <translation type="vanished">新しいバージョン(v%1)が利用できます</translation>
     </message>
     <message>
         <source>View local fingerprint</source>

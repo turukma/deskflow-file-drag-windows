@@ -1111,7 +1111,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Check for updates on startup</source>
-        <translation>Проверять обновления при запуске</translation>
+        <translation type="vanished">Проверять обновления при запуске</translation>
     </message>
     <message>
         <source>Prevent this computer from going to sleep</source>
@@ -1297,6 +1297,10 @@ Enabling this setting will disable the server config GUI.</source>
         <source>Remove all settings</source>
         <translation type="unfinished">Удалить все настройки</translation>
     </message>
+    <message>
+        <source>Check for updates on startup (GitHub)</source>
+        <translation>Проверять обновления на GitHub при запуске</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialogButtonBox</name>
@@ -1372,7 +1376,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>A new version v%1 is available</source>
-        <translation>Доступна новая версия v%1</translation>
+        <translation type="vanished">Доступна новая версия v%1</translation>
     </message>
     <message>
         <source>View local fingerprint</source>

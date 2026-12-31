@@ -199,7 +199,8 @@ void CursorMacroTests::settingsDefaultsAreRegistered()
   for (const auto &key :
        {Settings::InputSwitch::ArrivalMode, Settings::InputSwitch::ArrivalXPercent,
         Settings::InputSwitch::ArrivalYPercent, Settings::InputSwitch::Macros, Settings::InputSwitch::ArrivalPoints,
-        Settings::InputSwitch::CursorTrail, Settings::InputSwitch::CursorTrailSeconds}) {
+        Settings::InputSwitch::CursorTrail, Settings::InputSwitch::CursorTrailSeconds,
+        Settings::Gui::GitHubUpdateCheck}) {
     QVERIFY2(Settings::validKeys().contains(key), qPrintable(key));
     QVERIFY(Settings::defaultValue(key).isValid());
   }
@@ -213,6 +214,7 @@ void CursorMacroTests::settingsDefaultsAreRegistered()
   QVERIFY(Settings::defaultValue(Settings::InputSwitch::ArrivalPoints).toString().isEmpty());
   QVERIFY(Settings::defaultValue(Settings::InputSwitch::CursorTrail).toBool());
   QCOMPARE(Settings::defaultValue(Settings::InputSwitch::CursorTrailSeconds).toInt(), 3);
+  QVERIFY(Settings::defaultValue(Settings::Gui::GitHubUpdateCheck).toBool());
 }
 
 QTEST_MAIN(CursorMacroTests)

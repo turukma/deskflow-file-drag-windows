@@ -15,7 +15,7 @@
 #include <QSystemTrayIcon>
 #include <QUrl>
 
-#include "VersionChecker.h"
+#include "UpdateManager.h"
 #include "common/MonitorLayout.h"
 #include "config/ServerConfig.h"
 #include "gui/core/CoreProcess.h"
@@ -105,7 +105,8 @@ private:
 
   void clearSettings();
   void openAboutDialog();
-  void openGetNewVersionUrl() const;
+  void openUpdateDialog(bool checkFirst);
+  void checkForGitHubUpdates();
   void openSettings();
   void openInputSwitchSettings();
   void openSettingsTab(int tabIndex);
@@ -203,7 +204,7 @@ private:
   inline static const auto m_guiSocketName = QStringLiteral("deskflow-gui");
   inline static const auto m_nameRegEx = QRegularExpression(QStringLiteral("^[\\w\\-_\\.]{0,255}$"));
 
-  VersionChecker m_versionChecker;
+  UpdateManager m_updateManager;
   bool m_secureSocket = false;
   bool m_saveOnExit = true;
   bool m_clientErrorVisible = false;
@@ -253,6 +254,7 @@ private:
 
   // Window Actions
   QAction *m_actionAbout = nullptr;
+  QAction *m_actionCheckUpdates = nullptr;
   QAction *m_actionMinimize = nullptr;
   QAction *m_actionQuit = nullptr;
   QAction *m_actionTrayQuit = nullptr;

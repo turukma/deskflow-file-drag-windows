@@ -1113,7 +1113,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>Check for updates on startup</source>
-        <translation>시작 시 업데이트 확인</translation>
+        <translation type="vanished">시작 시 업데이트 확인</translation>
     </message>
     <message>
         <source>Prevent this computer from going to sleep</source>
@@ -1299,6 +1299,10 @@ Enabling this setting will disable the server config GUI.</source>
         <source>Remove all settings</source>
         <translation type="unfinished">모든 설정 제거</translation>
     </message>
+    <message>
+        <source>Check for updates on startup (GitHub)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialogButtonBox</name>
@@ -1372,7 +1376,7 @@ Enabling this setting will disable the server config GUI.</source>
     </message>
     <message>
         <source>A new version v%1 is available</source>
-        <translation>새 버전(v%1)을 사용할 수 있습니다</translation>
+        <translation type="vanished">새 버전(v%1)을 사용할 수 있습니다</translation>
     </message>
     <message>
         <source>View local fingerprint</source>

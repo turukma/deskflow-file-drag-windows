@@ -213,8 +213,10 @@ void StatusBar::setBtnFingerprintVisible(bool visible)
 
 void StatusBar::updateFound(const QString &version)
 {
+  m_updateVersion = version;
   m_btnUpdate->setVisible(true);
-  m_btnUpdate->setToolTip(tr("A new version v%1 is available").arg(version));
+  m_btnUpdate->setText(QStringLiteral("Обновление %1").arg(version));
+  m_btnUpdate->setToolTip(QStringLiteral("Доступна версия %1. Нажмите, чтобы скачать и установить.").arg(version));
 }
 
 void StatusBar::changeEvent(QEvent *e)
@@ -227,7 +229,9 @@ void StatusBar::changeEvent(QEvent *e)
 void StatusBar::updateText()
 {
   m_btnFingerprint->setToolTip(tr("View local fingerprint"));
-  m_btnUpdate->setText(tr("Update available"));
+  m_btnUpdate->setText(
+      m_updateVersion.isEmpty() ? tr("Update available") : QStringLiteral("Обновление %1").arg(m_updateVersion)
+  );
   setSecurityLevel(m_securityLevel);
   updateFileTransferButton();
 }
